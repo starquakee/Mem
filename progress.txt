@@ -191,3 +191,8 @@ Coder infrastructure failure: coder adapter exited with status 1
   - `scripts/ralph/validate.sh US-014` -> PASS (882 unit tests)
   - `uv run pytest -q` -> PASS (896 passed)
 ---
+
+## 2026-12-03 18:45 CST - Final validation passed
+- `scripts/ralph/final-validation.sh` exited 0 (ruff clean; 896 tests passed; real `mem demo --scenario all` passed; `mem status --json` OK; all 14 stories `passes: true`).
+- Live desktop-browser verification (`mcp__desktop_browser__run`) on `uv run mem serve --port 0` with the root `.mem/` demo store: all 5 sections (Strata, Context Budget, Wiki Graph + Topic Reader, Transcript Timeline, Dream Runs Line Diff) rendered real data under hash-based CSP, and provenance-chip click jumped to the `mt-moon-1` transcript session.
+---
