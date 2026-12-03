@@ -163,3 +163,9 @@ Source PRD: tasks/prd-typescript-rewrite.md
   - `scripts/ralph/validate.sh US-114` -> PASS
   - `npm test` -> PASS (771 tests across 91 suites)
 ---
+
+## 2026-12-04 00:15 CST - Final validation passed
+- `scripts/ralph/final-validation.sh` exited 0 (typecheck, 771 tests across 91 suites including MCP stdio & bidirectional Python↔TS compatibility, production build, CLI demo, status JSON, MCP smoke).
+- Real consumer test: `npm pack` -> installed tarball in a fresh Node project -> `import ... from "agent-mem"`, `node_modules/.bin/mem`, and packaged `web/index.html` (HTTP 200) all verified.
+- Desktop-browser check: TS `node dist/cli.js serve` served the existing Python-created root `.mem/` store (699 events, 327 notes, 31 wiki pages, 34/200 lines) cleanly.
+---
