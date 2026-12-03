@@ -149,3 +149,13 @@ Coder infrastructure failure: coder adapter exited with status 1
   - Auditing checks both cited `source_events` and later same-session transcript events so post-note ground-truth corrections (Mt. Moon) repair earlier notes.
   - `ScriptedDreamer.register_default_handler("audit", ...)` registers deterministic defaults without touching `scripted.py`.
 ---
+
+## 2026-12-03 17:55 CST - US-011
+- Implemented: `consolidate_wiki` (tag-grouped linked wiki pages, safe archival, pre-validated link repairs) and `curate_context` (verified/use_count/citation/recency scoring, descending wiki-pointer ranking, budget-and-link-validated promotion/demotion) with 52 focused tests including 360-note budget stress.
+- Review: APPROVED at R2 (R1 fixed ascending wiki-pointer sort, pre-validated `MEMORY.md` link-repair budget before wiki upserts, and validated proposed wiki page links).
+- Validation:
+  - `scripts/ralph/validate.sh US-011` -> PASS (828 unit tests)
+  - `uv run pytest tests/unit/test_dream_consolidate.py tests/unit/test_dream_curate.py -q` -> PASS (52 passed)
+- **Learnings for future iterations:**
+  - `curate_context` emits `## Rules` for active verified notes and `## Wiki` `- [[slug]] — summary` pointers (summary from first note on the page) — keep in mind for US-013 demo assertions.
+---
