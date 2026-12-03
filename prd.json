@@ -217,7 +217,7 @@
         "Focused tests pass"
       ],
       "priority": 8,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "ownedPaths": [
         "src/prompts.ts",
