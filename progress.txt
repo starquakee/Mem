@@ -134,3 +134,14 @@ Source PRD: tasks/prd-typescript-rewrite.md
 - **Learnings for future iterations:**
   - `consolidateWiki` archives consolidated active notes to `stale` once represented in Wiki pages; `curateContext` emits `## Rules` for active verified notes and `## Wiki` pointers.
 ---
+
+## 2026-12-03 23:25 CST - US-112
+- Implemented: `runDream` (`.dream.lock` via `withFileLockAsync` with `staleMs=600_000`, snapshot, isolated staging, atomic swap, report), `rollbackDream`, `listDreamRuns`, `DreamLockError`, and `runMtMoonDemo` / `runContinualLearningDemo` / `runDemo` with 22 unit + 4 E2E tests (744 unit total).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-112` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/dream.test.js .test-build/test/e2e/demo.test.js` -> PASS (26 passed)
+- **Learnings for future iterations:**
+  - `runDemo(root, scenario)` returns a JSON-serializable dict and does NOT print to stdout (CLI in US-113 renders human text or `--json`).
+  - `runDream`/`rollbackDream` fail fast (`timeoutMs: 0`) by default with `DreamLockError` (subclass of `LockError`).
+---
