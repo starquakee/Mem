@@ -1,92 +1,95 @@
 # Mem
 
-给 Kimi Code、Codex、Claude Code 这类 Coding Agent 用的本地记忆工具，思路来自 Anthropic 的 [The components of agent memory](https://www.anthropic.com/research/components-of-agent-memory)。
+English | [简体中文](README.zh-CN.md)
 
-新开一个会话，Agent 就忘了上次聊过什么。如果只让它往一个 Markdown 文件里记笔记，用久了会遇到两个问题：临时信息越攒越多，关键经验混在里面很难找到；某次记错的结论留在文件里，后面的会话会一直照着错做。
+A local memory tool for coding agents such as Kimi Code, Codex, and Claude Code, based on Anthropic's [The components of agent memory](https://www.anthropic.com/research/components-of-agent-memory).
 
-Mem 把记忆分成两部分处理。干活时，Agent 只在 `.mem/` 里留下原始日志和简短笔记。任务收尾或空闲时跑 `mem dream`，Mem 会对照原始日志纠正记错的笔记，把零散笔记合并成带双链的 Wiki，并把最常用的规则提炼到 `MEMORY.md`。`MEMORY.md` 上限固定为 200 行或 25 KB，超出的细节自动移到 Wiki 里，只留一行链接。新会话启动时只加载 `MEMORY.md`，需要细节再查 Wiki 或搜索。
+Every new session starts from scratch. If an agent just appends notes to a Markdown file, two problems show up over time: transient details pile up and bury useful lessons, and a single wrong conclusion stays on disk and misleads every future session.
 
-## 实测效果
+Mem splits memory work into two phases. While working, the agent only writes raw logs and short notes to `.mem/`. When a milestone finishes or the agent is idle, `mem dream` checks those notes against the raw logs, fixes contradictions, merges scattered notes into a linked Wiki, and promotes the most-used rules into `MEMORY.md`. `MEMORY.md` is capped at 200 lines or 25 KB; overflow details move to Wiki pages behind one-line links. New sessions load only `MEMORY.md` and look up Wiki pages or search when they need detail.
 
-仓库内置了两组离线评测，不需要 API Key，运行 `mem demo --scenario all` 几秒即可复现。
+## Evaluation results
 
-### 1. 跨会话学习（复现 CL-Bench 数据库问答）
+The repo includes two offline benchmarks that need no API key. Run `mem demo --scenario all` to reproduce them in a few seconds.
 
-连续跑 3 个互相独立的会话，每轮 40 道数据库问答题，同时混入 320 条无关的监控噪音笔记（共 327 条笔记）：
+### 1. Cross-session learning (CL-Bench database QA reproduction)
 
-| 阶段 | 答对率 | 作答依据 | 顶层 `MEMORY.md` 占用 |
+Three independent sessions, 40 database questions per session, with 320 unrelated telemetry notes mixed in (327 notes total):
+
+| Stage | Accuracy | Answer source | `MEMORY.md` usage |
 | --- | --- | --- | --- |
-| 无记忆基线 | 25.0%（10/40） | 只靠模型已有知识猜测 | 无 |
-| 第 1 轮（在线笔记 + 搜索） | 85.0%（34/40） | 搜索历史笔记命中 24 题 | 尚未生成 |
-| 第 2、3 轮（离线整理后） | 100.0%（40/40） | 30 题直接读 `MEMORY.md` 命中，无需搜索 | 34 行，3.4 KB（约 1,142 tokens） |
+| Stateless baseline | 25.0% (10/40) | Parametric knowledge only | None |
+| Session 1 (online notes + search) | 85.0% (34/40) | 24 answers from note search | Not generated yet |
+| Sessions 2 & 3 (after Dreaming) | 100.0% (40/40) | 30 answers directly from `MEMORY.md`, no search needed | 34 lines, 3.4 KB (~1,142 tokens) |
 
-整理 3 轮之后，`MEMORY.md` 仍只有 34 行，Wiki 共 31 页，没有失效链接。
+After 3 rounds of Dreaming, `MEMORY.md` stayed at 34 lines across 31 Wiki pages with 0 broken links.
 
-### 2. 错误记忆纠正（复现宝可梦红 Mt. Moon 案例）
+### 2. Wrong-note correction (Pokémon Red Mt. Moon reproduction)
 
-Agent 在会话 1 中把 Mt. Moon 入口的宝可梦中心位置错记成「在东侧」，随后连续 3 次向东走掉下单向台阶，陷入死循环。
+In session 1, the agent mis-records the PokéCenter near Mt. Moon as being "on the east side", walks east, and falls off a one-way ledge 3 times in a loop.
 
-跑一次 `mem dream` 后，Mem 对照该会话的移动日志（`mt-moon-1:evt_000006`）发现矛盾，把笔记改为「在西侧」并附上日志出处，同步更新 Wiki 页面 `[[mt-moon]]`。会话 2 启动时，`MEMORY.md` 中包含正确的西侧路线，不再出现东侧的错误结论。
+After one `mem dream` run, Mem compares the note with the session's movement log (`mt-moon-1:evt_000006`), catches the contradiction, rewrites the note to "west side" with a citation, and updates the `[[mt-moon]]` Wiki page. Session 2 starts with the corrected west-side route in `MEMORY.md` and no east-side claim.
 
-### 3. 日常写代码的场景
+### 3. Everyday coding use
 
-比如在项目里告诉 Agent「发版时先跑数据库迁移，再滚动重启」，它会写进笔记。过几天它记错了某个命令参数，在终端里报错后又改对；跑一轮 `mem dream` 时，这条笔记会对着当时的终端日志更新成可用的命令。几个月下来攒了几百条笔记，新开会话时注入的 `MEMORY.md` 依然只有几十行。
+Tell your agent once that releases require running database migrations before a rolling restart, and it saves a note. If it later mis-remembers a command flag, hits an error, and fixes it in the terminal, `mem dream` updates the note against that terminal log so the working command is what survives. Months and hundreds of notes later, new sessions still start with a `MEMORY.md` of a few dozen lines.
 
-## 安装与试用
+## Quickstart
 
-需要 Python 3.11+ 和 [uv](https://docs.astral.sh/uv/)。
+Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-# 在本仓库目录执行，安装 mem 命令
+# From this repo, install the `mem` command
 uv tool install --editable .
 
-# 跑一遍上面的两组评测，并启动本地看板
+# Run both benchmarks and start the local dashboard
 mem --root /tmp/mem-demo init
 mem --root /tmp/mem-demo demo --scenario all
 mem --root /tmp/mem-demo serve --port 8765
 ```
 
-浏览器打开 http://127.0.0.1:8765 ，可以查看四层记忆的数量、`MEMORY.md` 的占用情况、Wiki 关系图、原始日志，以及每次 `dream` 前后的逐行对比。
+Open http://127.0.0.1:8765 to inspect layer counts, `MEMORY.md` budget usage, the Wiki graph, raw transcripts, and line-level diffs for each dream run.
 
-## 接入方式
+## Integration
 
-### Kimi Code、Codex、Claude Code
+### Kimi Code, Codex, and Claude Code
 
-在你的项目目录运行 `mem init`，把下面这段贴进项目的 `AGENTS.md`（Claude Code 也可以放 `CLAUDE.md`）：
+Run `mem init` in your project, then paste this block into `AGENTS.md` (or `CLAUDE.md` for Claude Code):
 
 ```markdown
-## 长期记忆（.mem/）
-- 会话开始时先读 `.mem/MEMORY.md` 里的核心规则和主题链接。
-- 不确定项目约定或历史决策时，运行 `mem search "<关键词>" --json` 查一下。
-- 确认了的规则、事实或踩坑经验，用 `mem note add --session <任务名> --body "..." --tags <主题>` 记下来。
-- 行号、临时报错等用完即弃的信息不要记。
+## Long-term memory (.mem/)
+- Read `.mem/MEMORY.md` at session start for core rules and topic links.
+- Run `mem search "<query>" --json` before guessing repo conventions or past decisions.
+- Save confirmed rules, facts, and pitfalls with:
+  `mem note add --session <task-id> --body "..." --tags <topic>`
+- Do not record transient state such as line numbers or temporary errors.
 ```
 
-完成一个阶段的任务后（或者设成每晚定时任务），跑一次离线整理：
+After a milestone (or on a nightly cron), run one offline Dreaming pass:
 
 ```bash
-# Kimi Code：直接用本机已登录的 kimi CLI
+# Kimi Code: uses your local `kimi` login
 mem dream --provider kimi
 
-# Claude Code：用本机 claude CLI
+# Claude Code: uses your local `claude` login
 mem dream --provider claude
 
-# Codex 或其他 OpenAI 兼容接口：
+# Codex or any OpenAI-compatible API:
 export OPENAI_API_KEY="sk-..."
 export MEM_LLM_MODEL="gpt-4o-mini"
 mem dream --provider openai
 ```
 
-每次整理前都会自动备份。觉得整理结果不理想时，执行 `mem rollback <run_id>` 就能恢复到整理前的状态。
+Each run takes a snapshot before writing. Run `mem rollback <run_id>` to restore the pre-dream state.
 
-### 自己的 Harness
+### Custom harnesses
 
-可以在三个位置调用 `mem`（命令行加 `--json`，或直接调 Python API）：
-- 会话开始：`mem context --json`，把返回的 `MEMORY.md` 拼进系统提示词。
-- 对话过程中：用 `mem log` 记录原始对话和工具结果，用 `mem search` 检索相关经验，用 `mem note add` 写笔记。原始日志是后续纠错的依据，建议完整记录。
-- 会话结束或空闲时：`mem dream --provider openai --json`。
+Call `mem` at three points (via CLI with `--json`, or the Python API):
+- Session start: `mem context --json`, and prepend the returned `MEMORY.md` to your system prompt.
+- During the loop: `mem log` for raw messages and tool results, `mem search` for retrieval, and `mem note add` for notes. Keep raw logs complete so Dreaming has ground truth to audit against.
+- Idle or session end: `mem dream --provider openai --json`.
 
-Python 示例：
+Python example:
 
 ```python
 from pathlib import Path
@@ -100,19 +103,19 @@ store = MemStore(Path("."))
 store.init()
 cap = SessionCapture(store)
 
-bundle = cap.session_start()  # 返回 memory_md、prompt、budget、warnings
+bundle = cap.session_start()  # returns memory_md, prompt, budget, warnings
 cap.record_event("s1", "user", "message", user_msg)
 hits = SearchEngine(store).query(user_msg)
-cap.record_note("发版前先跑数据库迁移。", session_id="s1", tags=["deploy"])
+cap.record_note("Run DB migrations before rolling restart.", session_id="s1", tags=["deploy"])
 
 run_dream(store, create_dreamer("openai"))
 ```
 
-## 开发
+## Development
 
 ```bash
 uv run pytest -q
 uv run ruff check src tests
 ```
 
-完整的目录结构、存储格式和校验规则见 [tasks/prd-agent-memory.md](tasks/prd-agent-memory.md)。
+Directory layout, storage formats, and validation rules: [tasks/prd-agent-memory.md](tasks/prd-agent-memory.md).
