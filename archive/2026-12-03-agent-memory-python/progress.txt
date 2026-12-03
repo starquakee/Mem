@@ -1,0 +1,198 @@
+# Ralph Progress: Mem — 4-Layer Agent Memory & Dreaming Engine
+
+Started: 2026-12-03
+Source PRD: tasks/prd-agent-memory.md
+
+## Codebase Patterns
+
+- Runtime code in `src/mem/` uses Python 3.12 stdlib ONLY; `pytest` and `ruff` are dev-only (`uv run ...`).
+- `.venv/`, `__pycache__/`, `.pytest_cache/`, `.ruff_cache/`, `.mem/` are ignored via `.git/info/exclude` (and `.gitignore` from US-001) so `orchestrate.py` untracked-file fingerprints stay fast and clean.
+- Tests must never hit real network/LLMs: use `ScriptedDreamer` or mock `urllib.request.urlopen` / `subprocess.run`.
+- `MEMORY.md` hard budget is 200 lines / 25,600 UTF-8 bytes; never silently truncate.
+
+## 2026-12-03 16:40 CST - US-001 BLOCKED
+- WIP branch: `ralph-wip/us-001-164005-77b854`
+- Integration branch reset to `90d7a6ec` (clean).
+- Unresolved findings:
+```text
+Reviewer infrastructure failure: reviewer adapter exited with status 1
+```
+---
+
+## 2026-12-03 16:46 CST - US-001
+- Implemented: Python 3.12 packaging (hatchling, `src/` layout, `mem` console script), `MemConfig`, core dataclasses (`TranscriptEvent`, `MemoryNote`, `WikiPage`, `SearchResult`, `DreamRun`), `estimate_tokens`, `now_iso`, and 82 unit tests.
+- Recovered from infra-only failure: Coder succeeded on first pass; reviewer adapter failed due to `kimi` CLI parsing `--agent-file` after `-p` as a subcommand. Fixed `llm.sh` (`kimi --agent-file <path> -p <prompt>`) and reviewed the preserved WIP.
+- Review: APPROVED at R1 (non-blocking note: unhashable enum inputs raise `TypeError` instead of `ValueError`).
+- Files changed:
+  - `.gitignore`, `.python-version`, `pyproject.toml`, `uv.lock`
+  - `src/mem/__init__.py`, `src/mem/config.py`, `src/mem/models.py`
+  - `tests/unit/__init__.py`, `tests/unit/test_models.py`
+- Validation:
+  - `scripts/ralph/validate.sh US-001` -> PASS
+  - `uv run pytest tests/unit/test_models.py -q` -> PASS (82 passed)
+- **Learnings for future iterations:**
+  - For `kimi` CLI v2.8.1, always pass `--agent-file <path>` BEFORE `-p "<prompt>"`; otherwise the agent file path is parsed as an unknown subcommand.
+  - With Ruff `UP` rules on `py311`, import `Mapping` from `collections.abc` and `UTC` from `datetime`.
+  - `test_runtime_modules_import_only_stdlib` in `tests/unit/test_models.py` AST-guards `src/mem/` against third-party imports.
+---
+
+## 2026-12-03 16:46 CST - US-002
+- Implemented: Store layout, atomic writes, snapshots, and rollback
+- Review: APPROVED at review round 1 (max 3 fix rounds)
+- Files changed:
+  - `src/mem/store.py`
+  - `tests/unit/test_store.py`
+- Validation:
+  - `scripts/ralph/validate.sh US-002` -> PASS
+  - `uv run pytest tests/unit/test_store.py -q` -> PASS
+- **Learnings for future iterations:**
+  - `SchemaVersionError` subclasses `ValueError` and `SnapshotNotFoundError` subclasses `FileNotFoundError`, so downstream CLI error handling can catch either the specific or built-in exception.
+  - `MemStore` exposes `manifest_path`, `config_path`, `memory_path` (alias `memory_md_path`), `transcripts_dir`, `notes_dir`, `wiki_dir`, `runs_dir`, `snapshots_dir`, and `snapshot_path(run_id)` for downstream stores (`TranscriptStore`, `NoteStore`, `ContextManager`, `WikiStore`, `run_dream`).
+  - On Ruff `py311` with `line-length = 100`, keep parametrized decorators and comprehensions wrapped under 100 columns.
+---
+
+## 2026-12-03 16:48 CST - US-003 BLOCKED
+- WIP branch: `ralph-wip/us-003-164856-654812`
+- Integration branch reset to `676aa694` (clean).
+- Unresolved findings:
+```text
+Coder infrastructure failure: coder adapter exited with status 1
+```
+---
+
+## 2026-12-03 16:56 CST - US-003
+- Implemented: `TranscriptStore` append-only JSONL with canonical SHA-256 chain, `flock` + thread-lock serialization, strict `\n` splitting (not `splitlines()`), unterminated-tail refusal, `get_event`, `verify_chain`, `stats`, and 97 focused tests.
+- Review: APPROVED at R2 (R1 fixed appending to logs missing a trailing newline, and tightened `EVENT_ID_RE` to ASCII `[0-9]`).
+- Validation:
+  - `scripts/ralph/validate.sh US-003` -> PASS (227 unit tests)
+  - `uv run pytest tests/unit/test_transcripts.py -q` -> PASS (97 passed)
+- **Learnings for future iterations:**
+  - With `ensure_ascii=False`, never use `str.splitlines()` on JSONL (it splits on `\u2028`/`\u2029`/`\x85`); split strictly on `"\n"`.
+  - Refuse to append when a non-empty JSONL file lacks a trailing `\n`.
+  - `get_event(ref)` raises `ValueError` for malformed refs and `KeyError` for missing events; `verify_chain` returns `True` for missing/empty logs.
+---
+
+## 2026-12-03 17:02 CST - US-004
+- Implemented: Strict stdlib frontmatter parser/serializer (`parse_frontmatter`, `dump_frontmatter`, `serialize_frontmatter` — reusable by US-006) and `NoteStore` CRUD/lifecycle (`unverified|verified|stale`, `use_count`, path-safe IDs) with 156 focused tests.
+- Review: APPROVED at R2 (R1 fixed CRLF/CR body normalization by reading with `newline=""`).
+- Validation:
+  - `scripts/ralph/validate.sh US-004` -> PASS (383 unit tests)
+  - `uv run pytest tests/unit/test_notes.py -q` -> PASS (156 passed)
+- **Learnings for future iterations:**
+  - Always open UTF-8 Markdown files with `newline=""` when reading (matching `atomic_write_text(..., newline="")`) so `Path.read_text()` doesn't silently normalize `\r\n`/`\r`.
+  - Reuse `parse_frontmatter` / `serialize_frontmatter` from `src/mem/notes.py` for Wiki pages in US-006.
+---
+
+## 2026-12-03 17:09 CST - US-005
+- Implemented: `ContextManager`, `BudgetUsage`, `BudgetExceededError`; hard line/byte budget (200 lines / 25600 UTF-8 bytes) with strict `\n` counting, verbatim `newline=""` loading (no silent truncation), pre-write validation, `extract_links` / `broken_links`, and 75 focused tests.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-005` -> PASS (458 unit tests)
+  - `uv run pytest tests/unit/test_context.py -q` -> PASS (75 passed)
+- **Learnings for future iterations:**
+  - `mem.context.extract_links` and `WIKI_LINK_RE` are reusable by US-006 `WikiStore`.
+  - `ContextManager.broken_links(text=None)` checks proposed text pre-write (for US-011 curation) or on-disk `MEMORY.md` when `text is None`; `load(strict=False)` returns full raw text for measurement/warnings in US-008.
+---
+
+## 2026-12-03 17:15 CST - US-006
+- Implemented: `WikiStore` CRUD with provenance frontmatter, auto-maintained `wiki/index.md` (slug-sorted), `[[slug|Label]]` graph & dangling detection, budget-safe single-pass `repair_links`, Borges `bloat_check`, and 81 focused tests.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-006` -> PASS (539 unit tests)
+  - `uv run pytest tests/unit/test_wiki.py -q` -> PASS (81 passed)
+- **Learnings for future iterations:**
+  - Sort `WikiStore.list()` by `page.slug` (not filename, where `-` < `.`); `index` is a reserved slug rejected by `WikiStore`.
+  - `repair_links(mapping)` performs single-hop simultaneous substitution and validates `MEMORY.md` budget before any write.
+  - `bloat_check()` measures body/content chars (excluding frontmatter and `index.md`) and warns when `source_chars >= 1000` and `ratio > borges_ratio_warn`.
+---
+
+## 2026-12-03 17:22 CST - US-007
+- Implemented: `SearchEngine` BM25 (`k1=1.5`, `b=0.75`, non-negative Lucene IDF) over notes/wiki (+ optional transcripts), ASCII+CJK tokenizer, 1-hop wiki expansion (`0.5x` decay, cycle-safe dedup), match-windowed token-budgeted snippet packing, and 58 focused tests.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-007` -> PASS (597 unit tests)
+  - `uv run pytest tests/unit/test_search.py -q` -> PASS (58 passed)
+- **Learnings for future iterations:**
+  - `SearchEngine(store).query(text, limit=10, include_transcripts=False, expand_wiki=True, max_tokens=2000)` reads stores fresh per call; results sort by `(-score, doc_id)`.
+  - Uses Lucene non-negative IDF so common terms in tiny corpora never produce negative scores.
+---
+
+## 2026-12-03 17:28 CST - US-008
+- Implemented: `MINIMAL_PROMPT` / `GUIDED_PROMPT` (`get_prompt_profile`) and `SessionCapture` (`session_start` budget-safe bundle, `record_event`, `record_note`, atomic pre-validated `record_feedback` with provenance) plus 36 focused tests.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-008` -> PASS (633 unit tests)
+  - `uv run pytest tests/unit/test_capture.py -q` -> PASS (36 passed)
+- **Learnings for future iterations:**
+  - `session_start(profile=None)` returns `{"memory_md", "prompt", "budget", "warnings"}`; over-budget `MEMORY.md` yields `memory_md=""` + warning without crashing.
+  - `record_feedback` pre-resolves all `note_ids` before appending the feedback event and marking notes `verified`/`stale`.
+---
+
+## 2026-12-03 17:35 CST - US-009
+- Implemented: `mem.llm` (`Dreamer` protocol, `DreamerError`, `extract_json`, extensible `ScriptedDreamer`, urllib-only `OpenAICompatibleDreamer`, `CLIDreamer` + `create_dreamer`) and 96 offline mocked tests.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-009` -> PASS (729 unit tests)
+  - `uv run pytest tests/unit/test_llm.py -q` -> PASS (96 passed)
+- **Learnings for future iterations:**
+  - `ScriptedDreamer.has_custom_handler(stage)` and `default_handler()` / `register_default_handler()` let US-010/US-011 add deterministic rule defaults cleanly.
+  - `CLIDreamer` places custom flags before `-p` and uses `stdin=DEVNULL`; `create_dreamer` supports `scripted`, `openai`, `kimi`, `claude`.
+---
+
+## 2026-12-03 17:43 CST - US-010
+- Implemented: `audit_notes(store, dreamer)` + `AuditResult` + `AuditValidationError` (all-or-nothing batch validation), LLM-driven and deterministic `ScriptedDreamer` audit rules (`metadata.correction` and `Correction: <old> -> <new>`, checking cited + later same-session events) with 47 focused tests.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-010` -> PASS (776 unit tests)
+  - `uv run pytest tests/unit/test_dream_audit.py -q` -> PASS (47 passed)
+- **Learnings for future iterations:**
+  - Auditing checks both cited `source_events` and later same-session transcript events so post-note ground-truth corrections (Mt. Moon) repair earlier notes.
+  - `ScriptedDreamer.register_default_handler("audit", ...)` registers deterministic defaults without touching `scripted.py`.
+---
+
+## 2026-12-03 17:55 CST - US-011
+- Implemented: `consolidate_wiki` (tag-grouped linked wiki pages, safe archival, pre-validated link repairs) and `curate_context` (verified/use_count/citation/recency scoring, descending wiki-pointer ranking, budget-and-link-validated promotion/demotion) with 52 focused tests including 360-note budget stress.
+- Review: APPROVED at R2 (R1 fixed ascending wiki-pointer sort, pre-validated `MEMORY.md` link-repair budget before wiki upserts, and validated proposed wiki page links).
+- Validation:
+  - `scripts/ralph/validate.sh US-011` -> PASS (828 unit tests)
+  - `uv run pytest tests/unit/test_dream_consolidate.py tests/unit/test_dream_curate.py -q` -> PASS (52 passed)
+- **Learnings for future iterations:**
+  - `curate_context` emits `## Rules` for active verified notes and `## Wiki` `- [[slug]] — summary` pointers (summary from first note on the page) — keep in mind for US-013 demo assertions.
+---
+
+## 2026-12-03 18:05 CST - US-012
+- Implemented: `run_dream` (lockfile + snapshot + isolated staging + atomic directory/file swap + run report), `rollback_dream`, `list_dream_runs`, and full `mem` CLI (`init`, `log`, `note`, `context`, `search`, `dream`, `rollback`, `status`, `prompt`, lazy `demo`/`serve`) with 19 unit + 8 E2E subprocess tests.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-012` -> PASS (847 unit tests)
+  - `uv run pytest tests/unit/test_dream.py tests/e2e/test_cli_workflow.py -q` -> PASS (27 passed)
+- **Learnings for future iterations:**
+  - CLI `demo` calls `mem.demo.run_demo(store.root, scenario=...)`; CLI `serve` calls `mem.web.serve(store, host=..., port=...)` — implement those exact entry points in US-013/US-014 without editing `cli.py`.
+  - Default `deterministic_consolidate` archives consolidated notes to `stale` once represented in wiki pages; check audit stage or wiki content for verified-rule assertions.
+---
+
+## 2026-12-03 18:20 CST - US-013
+- Implemented: `src/mem/demo.py` (`run_mt_moon_demo`, `run_continual_learning_demo`, `run_demo`) and 6 E2E tests (direct API + real `mem demo` CLI subprocess). Mt. Moon wrong east-side note is audited to west, consolidated to `[[mt-moon]]`, and surfaced in Session 2 `MEMORY.md`. Continual learning lifts accuracy 25% -> 85% -> 100% across 3 sessions with 326 notes while `MEMORY.md` stays at ~34 lines / 3.4 KB.
+- Orchestrator cross-story repair: updated US-012's `test_cli_import_has_no_eager_demo_or_web_imports` to block `mem.demo`/`mem.web` via `sys.meta_path` (same assertions), replacing the stale assumption that those modules don't exist yet.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-013` -> PASS
+  - `uv run pytest tests/e2e/test_mt_moon_correction.py tests/e2e/test_continual_learning.py -q` -> PASS
+  - `uv run ruff check src tests && uv run pytest -q` -> PASS (861 passed)
+- **Learnings for future iterations:**
+  - `mem demo --root <dir>` runs both scenarios on `<dir>/.mem/`; re-running the same scenario on the same root raises `ValueError` (deterministic session IDs).
+  - `mem status --json` reports layer counts, budget, links, bloat warning, and last dream run — useful for US-014's `/api/overview`.
+---
+
+## 2026-12-03 18:40 CST - US-014
+- Implemented: `mem serve` (`src/mem/web.py`, stdlib `ThreadingHTTPServer`, SHA-256 hash-based CSP, 5 read-only JSON endpoints), self-contained `web/index.html` dashboard (four layers, budget meters, force-directed wiki graph with alpha cooling, transcript timeline, LCS dream diff), 35 web tests, and `README.md`.
+- Review: APPROVED at R1; orchestrator applied non-blocking polish (graph `alpha` decay for fast auto-fit; README note on source/editable install for `mem serve`).
+- Validation:
+  - `scripts/ralph/validate.sh US-014` -> PASS (882 unit tests)
+  - `uv run pytest -q` -> PASS (896 passed)
+---
+
+## 2026-12-03 18:45 CST - Final validation passed
+- `scripts/ralph/final-validation.sh` exited 0 (ruff clean; 896 tests passed; real `mem demo --scenario all` passed; `mem status --json` OK; all 14 stories `passes: true`).
+- Live desktop-browser verification (`mcp__desktop_browser__run`) on `uv run mem serve --port 0` with the root `.mem/` demo store: all 5 sections (Strata, Context Budget, Wiki Graph + Topic Reader, Transcript Timeline, Dream Runs Line Diff) rendered real data under hash-based CSP, and provenance-chip click jumped to the `mt-moon-1` transcript session.
+---
