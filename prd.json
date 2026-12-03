@@ -339,7 +339,7 @@
         "Focused tests pass"
       ],
       "priority": 12,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "ownedPaths": [
         "src/dream.ts",
