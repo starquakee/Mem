@@ -105,3 +105,14 @@ Coder infrastructure failure: coder adapter exited with status 1
   - `repair_links(mapping)` performs single-hop simultaneous substitution and validates `MEMORY.md` budget before any write.
   - `bloat_check()` measures body/content chars (excluding frontmatter and `index.md`) and warns when `source_chars >= 1000` and `ratio > borges_ratio_warn`.
 ---
+
+## 2026-12-03 17:22 CST - US-007
+- Implemented: `SearchEngine` BM25 (`k1=1.5`, `b=0.75`, non-negative Lucene IDF) over notes/wiki (+ optional transcripts), ASCII+CJK tokenizer, 1-hop wiki expansion (`0.5x` decay, cycle-safe dedup), match-windowed token-budgeted snippet packing, and 58 focused tests.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-007` -> PASS (597 unit tests)
+  - `uv run pytest tests/unit/test_search.py -q` -> PASS (58 passed)
+- **Learnings for future iterations:**
+  - `SearchEngine(store).query(text, limit=10, include_transcripts=False, expand_wiki=True, max_tokens=2000)` reads stores fresh per call; results sort by `(-score, doc_id)`.
+  - Uses Lucene non-negative IDF so common terms in tiny corpora never produce negative scores.
+---
