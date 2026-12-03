@@ -79,7 +79,7 @@
       ],
       "priority": 3,
       "passes": false,
-      "notes": "",
+      "notes": "Blocked; WIP: ralph-wip/us-003-164856-654812",
       "ownedPaths": [
         "src/mem/transcripts.py",
         "tests/unit/test_transcripts.py"
