@@ -145,3 +145,13 @@ Source PRD: tasks/prd-typescript-rewrite.md
   - `runDemo(root, scenario)` returns a JSON-serializable dict and does NOT print to stdout (CLI in US-113 renders human text or `--json`).
   - `runDream`/`rollbackDream` fail fast (`timeoutMs: 0`) by default with `DreamLockError` (subclass of `LockError`).
 ---
+
+## 2026-12-03 23:45 CST - US-113
+- Implemented: `src/cli.ts` (`#!/usr/bin/env node`, all subcommands, `--root`/`--json`, symlink `.bin` entry guard, lazy `./mcp.js` dispatch calling `runMcpServer(store)`) and `src/web.ts` (`node:http` read-only server, Python-identical JSON shapes & SHA-256 CSP, `INDEX_HTML_PATH` probing for `dist/` & `.test-build/src/`, clean SIGINT/SIGTERM) with 8 unit + 8 E2E tests (752 unit / 764 total).
+- Review: APPROVED at R1; orchestrator applied non-blocking polish (`serve --json` rejection, `runMcpServer(store)` signature, pre-header JSON serialization).
+- Validation:
+  - `scripts/ralph/validate.sh US-113` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/web.test.js .test-build/test/e2e/cli.test.js` -> PASS (16 passed)
+- **Learnings for future iterations:**
+  - `cli.ts` `mcp` dynamically imports `./mcp.js` and calls `runMcpServer(store)` — implement that exact export in US-114 with zero stdout side effects outside JSON-RPC.
+---
