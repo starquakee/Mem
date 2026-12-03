@@ -280,7 +280,7 @@
         "Focused tests pass"
       ],
       "priority": 10,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "ownedPaths": [
         "src/dream-audit.ts",
