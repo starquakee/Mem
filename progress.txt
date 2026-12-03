@@ -113,3 +113,14 @@ Source PRD: tasks/prd-typescript-rewrite.md
   - Mock `childProcess.spawnSync` via the default `node:child_process` import (named ESM imports ignore `t.mock.method`).
   - `timeout` is in seconds on Dreamer constructors (Python parity); `timeoutMs` is also accepted.
 ---
+
+## 2026-12-03 22:48 CST - US-110
+- Implemented: `auditNotes`, `AuditResult` (`toDict()`), `AuditValidationError` (all-or-nothing batch validation), and deterministic `ScriptedDreamer` audit rules (`metadata.correction` + `Correction: <old> -> <new>`, literal `$` replacement) with 61 focused tests (659 unit total).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-110` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/dream-audit.test.js` -> PASS (61 passed)
+- **Learnings for future iterations:**
+  - Check subclass `instanceof` (`EventNotFoundError` / `NoteNotFoundError`) before base-class errors when mapping Python `KeyError` vs `ValueError`.
+  - Use function replacers or `split/join` instead of string replacements in JS so `$&`/`$1` in LLM text stay literal.
+---
