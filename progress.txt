@@ -9,3 +9,12 @@ Source PRD: tasks/prd-agent-memory.md
 - `.venv/`, `__pycache__/`, `.pytest_cache/`, `.ruff_cache/`, `.mem/` are ignored via `.git/info/exclude` (and `.gitignore` from US-001) so `orchestrate.py` untracked-file fingerprints stay fast and clean.
 - Tests must never hit real network/LLMs: use `ScriptedDreamer` or mock `urllib.request.urlopen` / `subprocess.run`.
 - `MEMORY.md` hard budget is 200 lines / 25,600 UTF-8 bytes; never silently truncate.
+
+## 2026-12-03 16:40 CST - US-001 BLOCKED
+- WIP branch: `ralph-wip/us-001-164005-77b854`
+- Integration branch reset to `90d7a6ec` (clean).
+- Unresolved findings:
+```text
+Reviewer infrastructure failure: reviewer adapter exited with status 1
+```
+---
