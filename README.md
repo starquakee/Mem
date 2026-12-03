@@ -6,7 +6,7 @@ A local memory tool for coding agents such as Kimi Code, Codex, and Claude Code,
 
 Every new session starts from scratch. If an agent just appends notes to a Markdown file, two problems show up over time: transient details pile up and bury useful lessons, and a single wrong conclusion stays on disk and misleads every future session.
 
-Mem splits memory work into two phases. While working, the agent only writes raw logs and short notes to `.mem/`. When a milestone finishes or the agent is idle, `mem dream` checks those notes against the raw logs, fixes contradictions, merges scattered notes into a linked Wiki, and promotes the most-used rules into `MEMORY.md`. `MEMORY.md` is capped at 200 lines or 25 KB; overflow details move to Wiki pages behind one-line links. New sessions load only `MEMORY.md` and look up Wiki pages or search when they need detail.
+While working, the agent writes raw logs and short notes to `.mem/`. Between sessions, `mem dream` checks those notes against the logs, fixes contradictions, merges them into a linked Wiki, and keeps only the most-used rules in `MEMORY.md` (capped at 200 lines / 25 KB). New sessions load `MEMORY.md` first and follow Wiki links when they need detail.
 
 ## Evaluation results
 
@@ -32,7 +32,7 @@ After one `mem dream` run, Mem compares the note with the session's movement log
 
 ### 3. Everyday coding use
 
-Tell your agent once that releases require running database migrations before a rolling restart, and it saves a note. If it later mis-remembers a command flag, hits an error, and fixes it in the terminal, `mem dream` updates the note against that terminal log so the working command is what survives. Months and hundreds of notes later, new sessions still start with a `MEMORY.md` of a few dozen lines.
+Tell your agent once to run database migrations before a rolling restart. If it later gets a deploy flag wrong, hits an error, and fixes it, `mem dream` updates the saved note against the terminal log. Hundreds of notes later, `MEMORY.md` still stays at a few dozen lines.
 
 ## Quickstart
 
@@ -50,9 +50,7 @@ mem --root /tmp/mem-demo serve --port 8765
 
 Open http://127.0.0.1:8765 to inspect layer counts, `MEMORY.md` budget usage, the Wiki graph, raw transcripts, and line-level diffs for each dream run.
 
-## Integration
-
-### Kimi Code, Codex, and Claude Code
+## Use with Kimi Code, Codex, and Claude Code
 
 Run `mem init` in your project, then paste this block into `AGENTS.md` (or `CLAUDE.md` for Claude Code):
 
@@ -81,35 +79,6 @@ mem dream --provider openai
 ```
 
 Each run takes a snapshot before writing. Run `mem rollback <run_id>` to restore the pre-dream state.
-
-### Custom harnesses
-
-Call `mem` at three points (via CLI with `--json`, or the Python API):
-- Session start: `mem context --json`, and prepend the returned `MEMORY.md` to your system prompt.
-- During the loop: `mem log` for raw messages and tool results, `mem search` for retrieval, and `mem note add` for notes. Keep raw logs complete so Dreaming has ground truth to audit against.
-- Idle or session end: `mem dream --provider openai --json`.
-
-Python example:
-
-```python
-from pathlib import Path
-from mem.store import MemStore
-from mem.capture import SessionCapture
-from mem.search import SearchEngine
-from mem.dream import run_dream
-from mem.llm import create_dreamer
-
-store = MemStore(Path("."))
-store.init()
-cap = SessionCapture(store)
-
-bundle = cap.session_start()  # returns memory_md, prompt, budget, warnings
-cap.record_event("s1", "user", "message", user_msg)
-hits = SearchEngine(store).query(user_msg)
-cap.record_note("Run DB migrations before rolling restart.", session_id="s1", tags=["deploy"])
-
-run_dream(store, create_dreamer("openai"))
-```
 
 ## Development
 
