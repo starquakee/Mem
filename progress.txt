@@ -46,3 +46,15 @@ Source PRD: tasks/prd-typescript-rewrite.md
   - Use `new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })` instead of `fs.readFileSync(..., "utf8")` to match Python strict UTF-8 decoding.
   - `getEvent` throws `TranscriptError` for malformed refs and `EventNotFoundError` (subclass) for missing events.
 ---
+
+## 2026-12-03 21:30 CST - US-104
+- Implemented: `src/frontmatter.ts` (strict parser/serializer + exported `pyStrip` + safe-integer guards) and `src/notes.ts` (`NoteStore`, `NoteError`/`NoteNotFoundError`/`NoteExistsError`, CRLF preservation, strict UTF-8 decode) with 93 focused tests and 1,200-case differential fuzz vs Python.
+- Review: APPROVED at R2 (R1 aligned `pyStrip` in `notes.ts` and `models.ts` `requireStr` for `\u0085`/`\u001c`/`\ufeff` parity, and rejected unsafe ints).
+- Validation:
+  - `scripts/ralph/validate.sh US-104` -> PASS (213 unit tests)
+  - `npm run build:test && node --test .test-build/test/unit/notes.test.js` -> PASS (93 passed)
+- **Learnings for future iterations:**
+  - Always use `pyStrip` from `src/frontmatter.ts` (NOT JS `.trim()`) when porting Python `str.strip()` validation.
+  - `frontmatter.ts` is a dependency-free leaf module reused by `wiki.ts` (US-106).
+  - NoteStore method options are camelCase (`sessionId`, `sourceEvents`, `incrementUse`); wire objects remain snake_case.
+---

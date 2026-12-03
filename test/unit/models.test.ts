@@ -446,6 +446,11 @@ describe("MemoryNote", () => {
     const invalid: Array<[Record<string, unknown>, RegExp]> = [
       [{ status: "draft" }, /Invalid note status/],
       [{ body: "   \n " }, /body/],
+      [{ body: "\u0085" }, /body/],
+      [{ body: "\u001c\u001f" }, /body/],
+      [{ session_id: "\u0085" }, /session_id/],
+      [{ tags: ["ok", "\u001c"] }, /tags/],
+      [{ created_at: "\u0085" }, /created_at/],
       [{ use_count: -1 }, /use_count/],
       [{ use_count: true }, /use_count/],
       [{ id: ".." }, /id/],
@@ -469,6 +474,17 @@ describe("MemoryNote", () => {
         pattern,
       );
     }
+  });
+
+  it("accepts BOM (\\ufeff) strings without stripping them, matching Python str.strip()", () => {
+    const note = parseMemoryNote({
+      id: "note-20261203-abcdef",
+      session_id: "sess-1",
+      body: "\ufeff",
+      tags: ["\ufeff"],
+    });
+    assert.equal(note.body, "\ufeff");
+    assert.deepEqual(note.tags, ["\ufeff"]);
   });
 });
 
