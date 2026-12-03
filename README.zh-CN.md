@@ -2,88 +2,106 @@
 
 [English](README.md) | 简体中文
 
-给 Kimi Code、Codex、Claude Code 这类 Coding Agent 用的本地记忆工具，思路来自 Anthropic 的 [The components of agent memory](https://www.anthropic.com/research/components-of-agent-memory)。
+给 Kimi Code、Codex、Claude Code 这类编程 Agent 用的本地记忆工具，设计参考 Anthropic 的 [The components of agent memory](https://www.anthropic.com/research/components-of-agent-memory)。TypeScript 实现运行在 Node.js 22+ 上，没有第三方运行时依赖。`.mem/` v1 磁盘格式与 `python/` 里的 Python 参考实现双向兼容。
 
-新开一个会话，Agent 就忘了上次聊过什么。如果只让它往一个 Markdown 文件里记笔记，用久了会遇到两个问题：临时信息越攒越多，关键经验混在里面很难找到；某次记错的结论留在文件里，后面的会话会一直照着错做。
-
-干活时，Agent 在 `.mem/` 里留下原始日志和简短笔记。空闲时跑 `mem dream`，Mem 会对照日志纠正记错的笔记，把零散笔记合并成带双链的 Wiki，只把最常用的规则留在 `MEMORY.md`（上限 200 行或 25 KB），其余细节移到 Wiki 留一行链接。新会话先读 `MEMORY.md`，需要细节再查 Wiki。
+会话进行中，Agent 把原始对话日志和简短笔记写入 `.mem/`。会话之间运行 `mem dream`，Mem 对照日志修正记错的笔记，把零散笔记合并成带双链的 Wiki，只把最常用的规则留在 `MEMORY.md`（上限 200 行或 25 KB，超出时直接报错，绝不静默截断）。
 
 ## 实测效果
 
-仓库内置了两组离线评测，不需要 API Key，运行 `mem demo --scenario all` 几秒即可复现。
+运行 `mem demo --scenario all` 即可在几秒内复现下面两组离线评测，不需要 API Key。
 
-### 1. 跨会话学习（复现 CL-Bench 数据库问答）
-
-连续跑 3 个互相独立的会话，每轮 40 道数据库问答题，同时混入 320 条无关的监控噪音笔记（共 327 条笔记）：
-
-| 阶段 | 答对率 | 作答依据 | 顶层 `MEMORY.md` 占用 |
+| 评测场景 | 整理前 | 整理后 | 顶层记忆占用 |
 | --- | --- | --- | --- |
-| 无记忆基线 | 25.0%（10/40） | 只靠模型已有知识猜测 | 无 |
-| 第 1 轮（在线笔记 + 搜索） | 85.0%（34/40） | 搜索历史笔记命中 24 题 | 尚未生成 |
-| 第 2、3 轮（离线整理后） | 100.0%（40/40） | 30 题直接读 `MEMORY.md` 命中，无需搜索 | 34 行，3.4 KB（约 1,142 tokens） |
+| 跨会话学习（CL-Bench 数据库问答，40 题，混入 320 条噪音共 327 条笔记） | 无记忆基线 25.0%；第 1 轮靠搜索笔记答对 85.0% | 离线整理后答对 100.0%（40/40），其中 30 题直接读 `MEMORY.md` 命中 | 34 行，3.4 KB（约 1,142 tokens）；3 轮整理后 Wiki 共 31 页，0 个失效链接 |
+| 错误记忆纠正（宝可梦红 Mt. Moon） | 笔记把宝可梦中心错记成「在东侧」，Agent 连续 3 次掉下单向台阶 | 审计引用 `mt-moon-1:evt_000006` 把笔记改为「在西侧」，并更新 `[[mt-moon]]` | 第 2 个会话的 `MEMORY.md` 直接给出西侧正确路线 |
 
-整理 3 轮之后，`MEMORY.md` 仍只有 34 行，Wiki 共 31 页，没有失效链接。
+## 安装与试用（npm / npx）
 
-### 2. 错误记忆纠正（复现宝可梦红 Mt. Moon 案例）
-
-Agent 在会话 1 中把 Mt. Moon 入口的宝可梦中心位置错记成「在东侧」，随后连续 3 次向东走掉下单向台阶，陷入死循环。
-
-跑一次 `mem dream` 后，Mem 对照该会话的移动日志（`mt-moon-1:evt_000006`）发现矛盾，把笔记改为「在西侧」并附上日志出处，同步更新 Wiki 页面 `[[mt-moon]]`。会话 2 启动时，`MEMORY.md` 中包含正确的西侧路线，不再出现东侧的错误结论。
-
-### 3. 日常写代码的场景
-
-比如告诉 Agent「发版前先跑数据库迁移，再滚动重启」。之后它记错部署参数、在终端报错又改对，`mem dream` 会对着终端日志更新这条笔记。攒了几百条笔记后，`MEMORY.md` 依然只有几十行。
-
-## 安装与试用
-
-需要 Python 3.11+ 和 [uv](https://docs.astral.sh/uv/)。
+需要 Node.js 22 或更高版本。在本仓库目录执行：
 
 ```bash
-# 在本仓库目录执行，安装 mem 命令
-uv tool install --editable .
+npm install
+npm run build
+npm link        # 可选：全局安装 mem 命令
 
-# 跑一遍上面的两组评测，并启动本地看板
-mem --root /tmp/mem-demo init
-mem --root /tmp/mem-demo demo --scenario all
-mem --root /tmp/mem-demo serve --port 8765
+# 不执行 npm link 也可以直接运行：
+node dist/cli.js --root /tmp/mem-demo init
+node dist/cli.js --root /tmp/mem-demo demo --scenario all
+node dist/cli.js --root /tmp/mem-demo serve --port 8765
 ```
 
-浏览器打开 http://127.0.0.1:8765 ，可以查看四层记忆的数量、`MEMORY.md` 的占用情况、Wiki 关系图、原始日志，以及每次 `dream` 前后的逐行对比。
+发布到 npm 后，可以把 `mem <命令>` 换成 `npx -y agent-mem <命令>`。浏览器打开 http://127.0.0.1:8765 可以查看只读看板，包括 `MEMORY.md` 占用、原始日志、笔记、Wiki 关系图和每次整理的逐行对比。
 
-## 接入 Kimi Code、Codex、Claude Code
+## MCP 服务（`mem mcp`）
 
-在你的项目目录运行 `mem init`，把下面这段贴进项目的 `AGENTS.md`（Claude Code 也可以放 `CLAUDE.md`）：
+先在项目目录运行 `mem init`。`mem mcp` 通过标准输入输出收发按行分隔的 JSON-RPC 2.0 消息，提供 8 个工具：`mem_context`、`mem_search`、`mem_log`、`mem_note_add`、`mem_note_list`、`mem_dream`、`mem_rollback`、`mem_status`。
 
-```markdown
-## 长期记忆（.mem/）
-- 会话开始时先读 `.mem/MEMORY.md` 里的核心规则和主题链接。
-- 不确定项目约定或历史决策时，运行 `mem search "<关键词>" --json` 查一下。
-- 确认了的规则、事实或踩坑经验，用 `mem note add --session <任务名> --body "..." --tags <主题>` 记下来。
-- 行号、临时报错等用完即弃的信息不要记。
+服务默认使用客户端的工作目录作为项目根目录。需要固定到某个项目时，在 `args` 的 `"mcp"` 前面加上 `"--root", "/path/to/project"`。
+
+### Kimi Code
+
+写入 `~/.kimi-code/mcp.json`：
+
+```json
+{"mcpServers": {"mem": {"command": "node", "args": ["/path/to/Mem/dist/cli.js", "mcp"]}}}
 ```
 
-完成一个阶段的任务后（或者设成每晚定时任务），跑一次离线整理：
+发布到 npm 后，也可以改成 `"command": "npx", "args": ["-y", "agent-mem", "mcp"]`。
+
+### Codex
+
+写入 `~/.codex/config.toml`：
+
+```toml
+[mcp_servers.mem]
+command = "node"
+args = ["/path/to/Mem/dist/cli.js", "mcp"]
+```
+
+### Claude Code
+
+用命令行注册：
 
 ```bash
-# Kimi Code：直接用本机已登录的 kimi CLI
-mem dream --provider kimi
-
-# Claude Code：用本机 claude CLI
-mem dream --provider claude
-
-# Codex 或其他 OpenAI 兼容接口：
-export OPENAI_API_KEY="sk-..."
-export MEM_LLM_MODEL="gpt-4o-mini"
-mem dream --provider openai
+claude mcp add mem -- node /path/to/Mem/dist/cli.js mcp
 ```
 
-每次整理前都会自动备份。觉得整理结果不理想时，执行 `mem rollback <run_id>` 就能恢复到整理前的状态。
+或者在项目里提交 `.mcp.json`：
 
-## 开发
+```json
+{"mcpServers": {"mem": {"command": "node", "args": ["/path/to/Mem/dist/cli.js", "mcp"]}}}
+```
+
+## 命令行与离线整理
+
+所有命令都支持 `--root <路径>`，除 `serve` 外的命令支持 `--json`：
 
 ```bash
-uv run pytest -q
-uv run ruff check src tests
+mem init
+mem log <会话名> --role user --kind message --content "..."
+mem note add --session <会话名> --body "..." --tags <主题>
+mem search "<关键词>"
+mem context
+mem status
 ```
 
-完整的目录结构、存储格式和校验规则见 [tasks/prd-agent-memory.md](tasks/prd-agent-memory.md)。
+完成一个阶段的任务后（或设成定时任务）跑一次离线整理。每次整理前都会自动备份，不满意时用 `mem rollback <run_id>` 恢复。
+
+```bash
+mem dream --provider kimi      # 使用本机已登录的 kimi CLI
+mem dream --provider claude    # 使用本机已登录的 claude CLI
+export OPENAI_API_KEY="sk-..." MEM_LLM_MODEL="gpt-4o-mini"
+mem dream --provider openai    # 任意 OpenAI 兼容接口（可选 OPENAI_BASE_URL）
+mem dream                      # 默认 scripted 后端，离线可复现
+```
+
+## 开发与 Python 参考实现
+
+```bash
+npm run typecheck
+npm test
+```
+
+`python/` 保留了旧的 Python 3.11+ 参考实现（测试命令：`uv run --project python pytest -q`）。跨语言端到端测试覆盖了两个方向：Python 写入的日志、笔记、Wiki 和整理记录在 TypeScript 中可直接读取、校验哈希并继续整理；TypeScript 写入的存储也能通过 Python 的 `verify_chain` 校验。
+
+存储格式与架构细节见 [tasks/prd-agent-memory.md](tasks/prd-agent-memory.md) 和 [tasks/prd-typescript-rewrite.md](tasks/prd-typescript-rewrite.md)。
