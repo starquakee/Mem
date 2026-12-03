@@ -50,3 +50,12 @@ Reviewer infrastructure failure: reviewer adapter exited with status 1
   - `MemStore` exposes `manifest_path`, `config_path`, `memory_path` (alias `memory_md_path`), `transcripts_dir`, `notes_dir`, `wiki_dir`, `runs_dir`, `snapshots_dir`, and `snapshot_path(run_id)` for downstream stores (`TranscriptStore`, `NoteStore`, `ContextManager`, `WikiStore`, `run_dream`).
   - On Ruff `py311` with `line-length = 100`, keep parametrized decorators and comprehensions wrapped under 100 columns.
 ---
+
+## 2026-12-03 16:48 CST - US-003 BLOCKED
+- WIP branch: `ralph-wip/us-003-164856-654812`
+- Integration branch reset to `676aa694` (clean).
+- Unresolved findings:
+```text
+Coder infrastructure failure: coder adapter exited with status 1
+```
+---
