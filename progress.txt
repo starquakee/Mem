@@ -155,3 +155,11 @@ Source PRD: tasks/prd-typescript-rewrite.md
 - **Learnings for future iterations:**
   - `cli.ts` `mcp` dynamically imports `./mcp.js` and calls `runMcpServer(store)` — implement that exact export in US-114 with zero stdout side effects outside JSON-RPC.
 ---
+
+## 2026-12-04 00:05 CST - US-114
+- Implemented: `src/mcp.ts` (stdio newline-delimited JSON-RPC 2.0 MCP server, 8 tools, sequential queue, streaming UTF-8 decode, protocol version negotiation with fallback, clean EOF), `src/index.ts` (183 public exports), MCP & bidirectional Python↔TS E2E tests, and concise bilingual READMEs (npm/npx + MCP configs).
+- Review: APPROVED at R1; orchestrator added `main`/`types`/`exports`/`prepack` to `package.json`, unknown-protocol fallback, and README `--json` clarification.
+- Validation:
+  - `scripts/ralph/validate.sh US-114` -> PASS
+  - `npm test` -> PASS (771 tests across 91 suites)
+---

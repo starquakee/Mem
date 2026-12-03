@@ -2,89 +2,106 @@
 
 English | [简体中文](README.zh-CN.md)
 
-A local memory tool for coding agents such as Kimi Code, Codex, and Claude Code, based on Anthropic's [The components of agent memory](https://www.anthropic.com/research/components-of-agent-memory).
+Local-first memory for coding agents such as Kimi Code, Codex, and Claude Code, based on Anthropic's [The components of agent memory](https://www.anthropic.com/research/components-of-agent-memory). The runtime is TypeScript on Node.js 22+ with zero runtime npm dependencies, and the `.mem/` v1 format stays compatible with the Python reference implementation in `python/`.
 
-Every new session starts from scratch. If an agent just appends notes to a Markdown file, two problems show up over time: transient details pile up and bury useful lessons, and a single wrong conclusion stays on disk and misleads every future session.
-
-While working, the agent writes raw logs and short notes to `.mem/`. Between sessions, `mem dream` checks those notes against the logs, fixes contradictions, merges them into a linked Wiki, and keeps only the most-used rules in `MEMORY.md` (capped at 200 lines / 25 KB). New sessions load `MEMORY.md` first and follow Wiki links when they need detail.
+During a session, the agent appends raw transcripts and short notes to `.mem/`. Between sessions, `mem dream` checks notes against the transcripts, fixes contradictions, merges them into a linked Wiki, and keeps only the most-used rules in `MEMORY.md` (capped at 200 lines / 25 KB, never silently truncated).
 
 ## Evaluation results
 
-The repo includes two offline benchmarks that need no API key. Run `mem demo --scenario all` to reproduce them in a few seconds.
+Run `mem demo --scenario all` to reproduce both offline benchmarks in a few seconds with no API key.
 
-### 1. Cross-session learning (CL-Bench database QA reproduction)
-
-Three independent sessions, 40 database questions per session, with 320 unrelated telemetry notes mixed in (327 notes total):
-
-| Stage | Accuracy | Answer source | `MEMORY.md` usage |
+| Benchmark | Before | After | Memory footprint |
 | --- | --- | --- | --- |
-| Stateless baseline | 25.0% (10/40) | Parametric knowledge only | None |
-| Session 1 (online notes + search) | 85.0% (34/40) | 24 answers from note search | Not generated yet |
-| Sessions 2 & 3 (after Dreaming) | 100.0% (40/40) | 30 answers directly from `MEMORY.md`, no search needed | 34 lines, 3.4 KB (~1,142 tokens) |
+| Cross-session learning (CL-Bench DB QA, 40 questions, 327 notes with 320 noise notes) | 25.0% stateless baseline; 85.0% in session 1 via note search | 100.0% (40/40) after Dreaming; 30 answers read directly from `MEMORY.md` | 34 lines, 3.4 KB (~1,142 tokens), 31 Wiki pages, 0 broken links across 3 dream rounds |
+| Wrong-note correction (Pokémon Red Mt. Moon) | Note says PokeCenter is "on the east side"; agent hits a one-way ledge 3 times | Audit cites `mt-moon-1:evt_000006`, rewrites the note to "west side", and updates `[[mt-moon]]` | Session 2 loads the corrected route in `MEMORY.md` with no east-side claim |
 
-After 3 rounds of Dreaming, `MEMORY.md` stayed at 34 lines across 31 Wiki pages with 0 broken links.
+## Quickstart (npm / npx)
 
-### 2. Wrong-note correction (Pokémon Red Mt. Moon reproduction)
-
-In session 1, the agent mis-records the PokéCenter near Mt. Moon as being "on the east side", walks east, and falls off a one-way ledge 3 times in a loop.
-
-After one `mem dream` run, Mem compares the note with the session's movement log (`mt-moon-1:evt_000006`), catches the contradiction, rewrites the note to "west side" with a citation, and updates the `[[mt-moon]]` Wiki page. Session 2 starts with the corrected west-side route in `MEMORY.md` and no east-side claim.
-
-### 3. Everyday coding use
-
-Tell your agent once to run database migrations before a rolling restart. If it later gets a deploy flag wrong, hits an error, and fixes it, `mem dream` updates the saved note against the terminal log. Hundreds of notes later, `MEMORY.md` still stays at a few dozen lines.
-
-## Quickstart
-
-Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+Requires Node.js 22 or newer. From this repository:
 
 ```bash
-# From this repo, install the `mem` command
-uv tool install --editable .
+npm install
+npm run build
+npm link        # optional: installs the `mem` command globally
 
-# Run both benchmarks and start the local dashboard
-mem --root /tmp/mem-demo init
-mem --root /tmp/mem-demo demo --scenario all
-mem --root /tmp/mem-demo serve --port 8765
+# Or run without npm link:
+node dist/cli.js --root /tmp/mem-demo init
+node dist/cli.js --root /tmp/mem-demo demo --scenario all
+node dist/cli.js --root /tmp/mem-demo serve --port 8765
 ```
 
-Open http://127.0.0.1:8765 to inspect layer counts, `MEMORY.md` budget usage, the Wiki graph, raw transcripts, and line-level diffs for each dream run.
+Once published to npm, use `npx -y agent-mem <command>` in place of `mem <command>`. Open http://127.0.0.1:8765 for the read-only dashboard covering `MEMORY.md` budget, transcripts, notes, Wiki graph, and per-run dream diffs.
 
-## Use with Kimi Code, Codex, and Claude Code
+## MCP server (`mem mcp`)
 
-Run `mem init` in your project, then paste this block into `AGENTS.md` (or `CLAUDE.md` for Claude Code):
+Run `mem init` in your project first. `mem mcp` speaks newline-delimited JSON-RPC 2.0 over stdio and exposes 8 tools: `mem_context`, `mem_search`, `mem_log`, `mem_note_add`, `mem_note_list`, `mem_dream`, `mem_rollback`, and `mem_status`.
 
-```markdown
-## Long-term memory (.mem/)
-- Read `.mem/MEMORY.md` at session start for core rules and topic links.
-- Run `mem search "<query>" --json` before guessing repo conventions or past decisions.
-- Save confirmed rules, facts, and pitfalls with:
-  `mem note add --session <task-id> --body "..." --tags <topic>`
-- Do not record transient state such as line numbers or temporary errors.
+By default the server uses the client's working directory as the project root. To pin a specific project, insert `"--root", "/path/to/project"` before `"mcp"` in `args`.
+
+### Kimi Code
+
+Add to `~/.kimi-code/mcp.json`:
+
+```json
+{"mcpServers": {"mem": {"command": "node", "args": ["/path/to/Mem/dist/cli.js", "mcp"]}}}
 ```
 
-After a milestone (or on a nightly cron), run one offline Dreaming pass:
+After npm publishing, you can use `"command": "npx", "args": ["-y", "agent-mem", "mcp"]` instead.
+
+### Codex
+
+Add to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.mem]
+command = "node"
+args = ["/path/to/Mem/dist/cli.js", "mcp"]
+```
+
+### Claude Code
+
+Register via the CLI:
 
 ```bash
-# Kimi Code: uses your local `kimi` login
-mem dream --provider kimi
-
-# Claude Code: uses your local `claude` login
-mem dream --provider claude
-
-# Codex or any OpenAI-compatible API:
-export OPENAI_API_KEY="sk-..."
-export MEM_LLM_MODEL="gpt-4o-mini"
-mem dream --provider openai
+claude mcp add mem -- node /path/to/Mem/dist/cli.js mcp
 ```
 
-Each run takes a snapshot before writing. Run `mem rollback <run_id>` to restore the pre-dream state.
+Or commit a project-scoped `.mcp.json`:
 
-## Development
+```json
+{"mcpServers": {"mem": {"command": "node", "args": ["/path/to/Mem/dist/cli.js", "mcp"]}}}
+```
+
+## CLI and Dreaming
+
+Every command accepts `--root <path>`, and non-`serve` commands accept `--json`:
 
 ```bash
-uv run pytest -q
-uv run ruff check src tests
+mem init
+mem log <session> --role user --kind message --content "..."
+mem note add --session <session> --body "..." --tags <topic>
+mem search "<query>"
+mem context
+mem status
 ```
 
-Directory layout, storage formats, and validation rules: [tasks/prd-agent-memory.md](tasks/prd-agent-memory.md).
+Run an offline Dreaming pass after a milestone or on a schedule. Each run snapshots the store first; restore it with `mem rollback <run_id>`.
+
+```bash
+mem dream --provider kimi      # uses your local `kimi` login
+mem dream --provider claude    # uses your local `claude` login
+export OPENAI_API_KEY="sk-..." MEM_LLM_MODEL="gpt-4o-mini"
+mem dream --provider openai    # any OpenAI-compatible API (OPENAI_BASE_URL optional)
+mem dream                      # deterministic scripted dreamer (offline default)
+```
+
+## Development and Python reference
+
+```bash
+npm run typecheck
+npm test
+```
+
+`python/` holds the legacy Python 3.11+ reference implementation (`uv run --project python pytest -q`). Cross-language E2E tests verify that Python-written stores (transcripts, notes, Wiki, dream reports) load and dream in TypeScript, and TypeScript-written stores pass Python `verify_chain`.
+
+Format and architecture details: [tasks/prd-agent-memory.md](tasks/prd-agent-memory.md) and [tasks/prd-typescript-rewrite.md](tasks/prd-typescript-rewrite.md).
