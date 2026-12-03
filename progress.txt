@@ -138,3 +138,14 @@ Coder infrastructure failure: coder adapter exited with status 1
   - `ScriptedDreamer.has_custom_handler(stage)` and `default_handler()` / `register_default_handler()` let US-010/US-011 add deterministic rule defaults cleanly.
   - `CLIDreamer` places custom flags before `-p` and uses `stdin=DEVNULL`; `create_dreamer` supports `scripted`, `openai`, `kimi`, `claude`.
 ---
+
+## 2026-12-03 17:43 CST - US-010
+- Implemented: `audit_notes(store, dreamer)` + `AuditResult` + `AuditValidationError` (all-or-nothing batch validation), LLM-driven and deterministic `ScriptedDreamer` audit rules (`metadata.correction` and `Correction: <old> -> <new>`, checking cited + later same-session events) with 47 focused tests.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-010` -> PASS (776 unit tests)
+  - `uv run pytest tests/unit/test_dream_audit.py -q` -> PASS (47 passed)
+- **Learnings for future iterations:**
+  - Auditing checks both cited `source_events` and later same-session transcript events so post-note ground-truth corrections (Mt. Moon) repair earlier notes.
+  - `ScriptedDreamer.register_default_handler("audit", ...)` registers deterministic defaults without touching `scripted.py`.
+---
