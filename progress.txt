@@ -116,3 +116,14 @@ Coder infrastructure failure: coder adapter exited with status 1
   - `SearchEngine(store).query(text, limit=10, include_transcripts=False, expand_wiki=True, max_tokens=2000)` reads stores fresh per call; results sort by `(-score, doc_id)`.
   - Uses Lucene non-negative IDF so common terms in tiny corpora never produce negative scores.
 ---
+
+## 2026-12-03 17:28 CST - US-008
+- Implemented: `MINIMAL_PROMPT` / `GUIDED_PROMPT` (`get_prompt_profile`) and `SessionCapture` (`session_start` budget-safe bundle, `record_event`, `record_note`, atomic pre-validated `record_feedback` with provenance) plus 36 focused tests.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-008` -> PASS (633 unit tests)
+  - `uv run pytest tests/unit/test_capture.py -q` -> PASS (36 passed)
+- **Learnings for future iterations:**
+  - `session_start(profile=None)` returns `{"memory_md", "prompt", "budget", "warnings"}`; over-budget `MEMORY.md` yields `memory_md=""` + warning without crashing.
+  - `record_feedback` pre-resolves all `note_ids` before appending the feedback event and marking notes `verified`/`stale`.
+---
