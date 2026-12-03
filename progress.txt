@@ -1,0 +1,11 @@
+# Ralph Progress: Mem — 4-Layer Agent Memory & Dreaming Engine
+
+Started: 2026-12-03
+Source PRD: tasks/prd-agent-memory.md
+
+## Codebase Patterns
+
+- Runtime code in `src/mem/` uses Python 3.12 stdlib ONLY; `pytest` and `ruff` are dev-only (`uv run ...`).
+- `.venv/`, `__pycache__/`, `.pytest_cache/`, `.ruff_cache/`, `.mem/` are ignored via `.git/info/exclude` (and `.gitignore` from US-001) so `orchestrate.py` untracked-file fingerprints stay fast and clean.
+- Tests must never hit real network/LLMs: use `ScriptedDreamer` or mock `urllib.request.urlopen` / `subprocess.run`.
+- `MEMORY.md` hard budget is 200 lines / 25,600 UTF-8 bytes; never silently truncate.
