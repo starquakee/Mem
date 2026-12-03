@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { pyStrip } from "./frontmatter.js";
+
 export const ROLES = ["user", "assistant", "tool", "system"] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -111,7 +113,7 @@ function requireStr(name: string, value: unknown, allowEmpty = false): string {
   if (typeof value !== "string") {
     throw new Error(`${name} must be a str, got ${typeName(value)}`);
   }
-  if (!allowEmpty && value.trim().length === 0) {
+  if (!allowEmpty && !pyStrip(value)) {
     throw new Error(`${name} must be a non-empty string`);
   }
   return value;
