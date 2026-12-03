@@ -358,8 +358,32 @@ def test_cli_import_has_no_eager_demo_or_web_imports(tmp_path: Path) -> None:
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip() == "ok"
 
+    blocker = """
+import importlib.abc
+import sys
+
+class _BlockLazyModules(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname in {"mem.demo", "mem.web"}:
+            raise ModuleNotFoundError(f"No module named {fullname!r}")
+        return None
+
+sys.meta_path.insert(0, _BlockLazyModules())
+from mem.cli import main
+
+raise SystemExit(main(sys.argv[1:]))
+"""
     for command in ("demo", "serve"):
-        missing = run_mem(command, cwd=tmp_path)
+        missing = subprocess.run(
+            [sys.executable, "-c", blocker, "--root", str(tmp_path), command],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+            check=False,
+        )
         assert missing.returncode != 0
         assert "mem: error:" in missing.stderr
         assert "Traceback" not in missing.stderr
