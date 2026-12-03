@@ -93,3 +93,15 @@ Coder infrastructure failure: coder adapter exited with status 1
   - `mem.context.extract_links` and `WIKI_LINK_RE` are reusable by US-006 `WikiStore`.
   - `ContextManager.broken_links(text=None)` checks proposed text pre-write (for US-011 curation) or on-disk `MEMORY.md` when `text is None`; `load(strict=False)` returns full raw text for measurement/warnings in US-008.
 ---
+
+## 2026-12-03 17:15 CST - US-006
+- Implemented: `WikiStore` CRUD with provenance frontmatter, auto-maintained `wiki/index.md` (slug-sorted), `[[slug|Label]]` graph & dangling detection, budget-safe single-pass `repair_links`, Borges `bloat_check`, and 81 focused tests.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-006` -> PASS (539 unit tests)
+  - `uv run pytest tests/unit/test_wiki.py -q` -> PASS (81 passed)
+- **Learnings for future iterations:**
+  - Sort `WikiStore.list()` by `page.slug` (not filename, where `-` < `.`); `index` is a reserved slug rejected by `WikiStore`.
+  - `repair_links(mapping)` performs single-hop simultaneous substitution and validates `MEMORY.md` budget before any write.
+  - `bloat_check()` measures body/content chars (excluding frontmatter and `index.md`) and warns when `source_chars >= 1000` and `ratio > borges_ratio_warn`.
+---
