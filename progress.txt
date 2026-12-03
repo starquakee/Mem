@@ -183,3 +183,11 @@ Coder infrastructure failure: coder adapter exited with status 1
   - `mem demo --root <dir>` runs both scenarios on `<dir>/.mem/`; re-running the same scenario on the same root raises `ValueError` (deterministic session IDs).
   - `mem status --json` reports layer counts, budget, links, bloat warning, and last dream run — useful for US-014's `/api/overview`.
 ---
+
+## 2026-12-03 18:40 CST - US-014
+- Implemented: `mem serve` (`src/mem/web.py`, stdlib `ThreadingHTTPServer`, SHA-256 hash-based CSP, 5 read-only JSON endpoints), self-contained `web/index.html` dashboard (four layers, budget meters, force-directed wiki graph with alpha cooling, transcript timeline, LCS dream diff), 35 web tests, and `README.md`.
+- Review: APPROVED at R1; orchestrator applied non-blocking polish (graph `alpha` decay for fast auto-fit; README note on source/editable install for `mem serve`).
+- Validation:
+  - `scripts/ralph/validate.sh US-014` -> PASS (882 unit tests)
+  - `uv run pytest -q` -> PASS (896 passed)
+---
