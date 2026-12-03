@@ -69,3 +69,14 @@ Source PRD: tasks/prd-typescript-rewrite.md
   - `BudgetUsage` uses snake_case wire fields (`estimated_tokens`, `within_budget`, etc.).
   - `WIKI_LINK_RE` is a shared `/g` regex — use `matchAll`/`replace` (not `.test()`/`.exec()` without resetting `lastIndex`).
 ---
+
+## 2026-12-03 21:55 CST - US-106
+- Implemented: `WikiStore` (CRUD, auto `wiki/index.md`, `graph`, `danglingLinks`, budget-prechecked `repairLinks`, `bloatCheck` with snake_case wire keys), `rewriteWikiLinks` / `WikiStore.rewriteBody` (for US-111 prevalidation), and 103 focused tests (395 unit total).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-106` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/wiki.test.js` -> PASS (103 passed)
+- **Learnings for future iterations:**
+  - `bloatCheck()` returns `{wiki_chars, source_chars, ratio, borges_warning}` and counts chars via `Array.from(text).length`.
+  - `repairLinks` accepts `Record` or `Map` and uses `Map` lookups to avoid `Object.prototype` key collisions.
+---
