@@ -34,3 +34,15 @@ Source PRD: tasks/prd-typescript-rewrite.md
   - Prefer `withFileLockAsync` in async code (`runDream` in US-112); pass a larger `staleMs` or touch `mtimeMs` for long LLM dreams.
   - Always pair inode checks with content comparison when releasing lockfiles.
 ---
+
+## 2026-12-03 21:15 CST - US-103
+- Implemented: `TranscriptStore` (`append`, `appendAsync`, `listSessions`, `readSession`, `getEvent`, `verifyChain`, `stats`), `TranscriptError` / `EventNotFoundError`, fatal UTF-8 `TextDecoder` (`ignoreBOM: true`), strict `\n` splitting, session lockfiles in `transcripts/.locks/`, and 34 focused tests including live bidirectional Python `verify_chain` parity.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-103` -> PASS (119 unit tests)
+  - `npm run build:test && node --test .test-build/test/unit/transcripts.test.js` -> PASS (34 passed)
+- **Learnings for future iterations:**
+  - Never mix sync `withFileLock` and `withFileLockAsync` on one lockfile in the same process; use `withFileLock(..., { timeoutMs: 0 })` + async backoff for non-blocking async critical sections (relevant to US-112).
+  - Use `new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })` instead of `fs.readFileSync(..., "utf8")` to match Python strict UTF-8 decoding.
+  - `getEvent` throws `TranscriptError` for malformed refs and `EventNotFoundError` (subclass) for missing events.
+---
