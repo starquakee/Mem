@@ -40,7 +40,7 @@
       background-image: radial-gradient(rgba(29, 27, 22, 0.05) 0.55px, transparent 0.55px);
       background-size: 7px 7px;
       font-family: var(--font-sans);
-      font-size: 14px;
+      font-size: 15px;
       line-height: 1.55;
       -webkit-font-smoothing: antialiased;
     }
@@ -86,12 +86,10 @@
       line-height: 1.08;
       letter-spacing: -0.015em;
     }
-    .brand p { margin: 5px 0 0; color: var(--muted); font-size: 13px; letter-spacing: 0.02em; }
-
     .masthead-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .store-path {
       font-family: var(--font-mono);
-      font-size: 12px;
+      font-size: 13px;
       color: var(--ink-soft);
       background: var(--surface);
       border: 1px solid var(--rule);
@@ -109,10 +107,8 @@
       padding: 3px 9px;
       border: 1px solid var(--rule-strong);
       border-radius: 999px;
-      font-size: 11px;
+      font-size: 13px;
       font-weight: 600;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
       background: var(--surface);
       color: var(--ink-soft);
       white-space: nowrap;
@@ -127,17 +123,16 @@
       border: 1px solid var(--ink);
       background: var(--ink);
       color: var(--paper);
-      padding: 7px 13px;
-      font-size: 12px;
+      padding: 7px 14px;
+      font-size: 14px;
       font-weight: 600;
-      letter-spacing: 0.03em;
       transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
     }
     .btn:hover { transform: translate(-1px, -1px); box-shadow: 2px 2px 0 rgba(29, 27, 22, 0.25); }
     .btn:active { transform: translate(0, 0); box-shadow: none; }
     .btn.ghost { background: var(--surface); color: var(--ink); border-color: var(--rule-strong); }
     .btn.ghost:hover { border-color: var(--ink); }
-    .btn.small { padding: 4px 9px; font-size: 11px; }
+    .btn.small { padding: 5px 10px; font-size: 13px; }
     .btn.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
     .topnav {
@@ -151,17 +146,16 @@
     .topnav-inner { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 9px 0; }
     .topnav a {
       text-decoration: none;
-      font-size: 12px;
+      font-size: 14px;
       font-weight: 600;
       color: var(--ink-soft);
-      padding: 5px 11px;
+      padding: 6px 12px;
       border: 1px solid transparent;
       white-space: nowrap;
       transition: background 120ms ease, border-color 120ms ease;
     }
     .topnav a:hover { background: var(--surface); border-color: var(--rule); color: var(--ink); }
-    .topnav a .num { font-family: var(--font-mono); color: var(--muted); margin-right: 5px; font-size: 11px; }
-    .topnav-status { margin-left: auto; font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; padding-left: 12px; }
+    .topnav-status { margin-left: auto; font-family: var(--font-mono); font-size: 13px; color: var(--muted); white-space: nowrap; padding-left: 12px; }
 
     .banner-stack { margin-top: 18px; display: grid; gap: 8px; }
     .banner {
@@ -199,10 +193,7 @@
       padding-bottom: 9px;
       flex-wrap: wrap;
     }
-    .section-title { display: flex; align-items: baseline; gap: 12px; }
-    .section-index { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: 0.05em; }
-    .section-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 500; font-size: 25px; letter-spacing: -0.01em; }
-    .section-sub { color: var(--muted); font-size: 12.5px; }
+    .section-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 500; font-size: 26px; letter-spacing: -0.01em; }
 
     .strata-grid {
       display: grid;
@@ -227,16 +218,15 @@
     .card.layer-3 { --accent: var(--green); }
     .card.layer-4 { --accent: var(--ink); }
 
-    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .card-kicker { font-family: var(--font-mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
-    .card h3 { margin: 0; font-family: var(--font-serif); font-size: 19px; font-weight: 500; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card h3 { margin: 0; font-family: var(--font-serif); font-size: 21px; font-weight: 500; }
     .card-stat { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; }
-    .card-stat .big { font-family: var(--font-serif); font-size: 44px; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-    .card-stat .unit { color: var(--muted); font-size: 13px; }
-    .card-foot { margin-top: auto; display: grid; gap: 6px; font-size: 12px; color: var(--ink-soft); }
-    .kv { display: flex; justify-content: space-between; gap: 10px; border-top: 1px dashed var(--rule); padding-top: 5px; }
+    .card-stat .big { font-family: var(--font-serif); font-size: 46px; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .card-stat .unit { color: var(--muted); font-size: 15px; }
+    .card-foot { margin-top: auto; display: grid; gap: 7px; font-size: 14px; color: var(--ink-soft); }
+    .kv { display: flex; justify-content: space-between; gap: 10px; border-top: 1px dashed var(--rule); padding-top: 6px; }
     .kv span:first-child { color: var(--muted); }
-    .kv span:last-child { font-family: var(--font-mono); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+    .kv span:last-child { font-family: var(--font-mono); font-size: 14px; font-variant-numeric: tabular-nums; }
 
     .status-bar { display: flex; height: 6px; background: var(--paper-deep); overflow: hidden; gap: 1px; }
     .status-bar span { display: block; height: 100%; }
@@ -263,38 +253,37 @@
       background: var(--surface-alt);
       flex-wrap: wrap;
     }
-    .panel-head h3 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.02em; }
+    .panel-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
     .panel-body { padding: 16px; }
     .panel-body.flush { padding: 0; }
 
     .meter-group { display: grid; gap: 18px; }
-    .meter-label { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px; font-size: 12px; }
-    .meter-label strong { font-size: 13px; }
-    .meter-label .mono { font-family: var(--font-mono); font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+    .meter-label { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font-size: 14px; }
+    .meter-label strong { font-size: 15px; }
+    .meter-label .mono { font-family: var(--font-mono); font-size: 14px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
     .meter-track { position: relative; height: 12px; background: var(--paper-deep); border: 1px solid var(--rule); }
     .meter-fill { height: 100%; width: 0; background: var(--green); transition: width 500ms cubic-bezier(0.22, 1, 0.36, 1); }
     .meter-fill.warn { background: var(--amber); }
     .meter-fill.err { background: var(--red); }
     .meter-threshold { position: absolute; top: -3px; bottom: -3px; left: 80%; width: 1px; background: var(--ink-soft); opacity: 0.55; }
-    .meter-scale { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10px; color: var(--muted); margin-top: 4px; }
 
-    .fact-list { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 12.5px; }
+    .fact-list { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; }
     .fact-list li { display: flex; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 1px dashed var(--rule); }
     .fact-list li span:first-child { color: var(--muted); }
-    .fact-list li span:last-child { font-family: var(--font-mono); font-size: 12px; text-align: right; }
+    .fact-list li span:last-child { font-family: var(--font-mono); font-size: 14px; text-align: right; }
 
-    .markdown-view { font-size: 13.5px; line-height: 1.65; overflow-wrap: anywhere; }
+    .markdown-view { font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
     .markdown-view .md-line { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 10px; min-height: 1.65em; }
-    .markdown-view .ln { font-family: var(--font-mono); font-size: 11px; color: var(--muted); text-align: right; user-select: none; padding-top: 2px; }
+    .markdown-view .ln { font-family: var(--font-mono); font-size: 13px; color: var(--muted); text-align: right; user-select: none; padding-top: 3px; }
     .markdown-view .md-h1, .markdown-view .md-h2, .markdown-view .md-h3 {
       font-family: var(--font-serif);
       font-weight: 600;
       margin: 10px 0 4px;
       line-height: 1.3;
     }
-    .markdown-view .md-h1 { font-size: 21px; border-bottom: 1px solid var(--rule); padding-bottom: 5px; }
-    .markdown-view .md-h2 { font-size: 17px; }
-    .markdown-view .md-h3 { font-size: 14.5px; font-family: var(--font-sans); font-weight: 700; }
+    .markdown-view .md-h1 { font-size: 22px; border-bottom: 1px solid var(--rule); padding-bottom: 5px; }
+    .markdown-view .md-h2 { font-size: 18px; }
+    .markdown-view .md-h3 { font-size: 16px; font-family: var(--font-sans); font-weight: 700; }
     .markdown-view .md-bullet { color: var(--ink); padding-left: 12px; position: relative; }
     .markdown-view .md-bullet::before { content: "•"; position: absolute; left: 0; color: var(--muted); }
 
@@ -316,7 +305,7 @@
     .graph-wrap { position: relative; background: radial-gradient(circle at 50% 45%, #fbf9f4 0%, #f1ece1 100%); }
     .graph-svg { display: block; width: 100%; height: 470px; touch-action: none; user-select: none; }
     .graph-controls { display: flex; gap: 6px; align-items: center; }
-    .graph-legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 9px 16px; border-top: 1px solid var(--rule); font-size: 11.5px; color: var(--muted); background: var(--surface-alt); }
+    .graph-legend { display: flex; gap: 16px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--rule); font-size: 13.5px; color: var(--muted); background: var(--surface-alt); }
     .legend-item { display: inline-flex; align-items: center; gap: 6px; }
     .legend-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--blue); }
     .legend-dot.hollow { background: transparent; border: 1.5px dashed var(--red); }
@@ -333,7 +322,7 @@
     .graph-node.dangling:hover circle, .graph-node.dangling.selected circle { fill: var(--red); }
     .graph-node text {
       font-family: var(--font-mono);
-      font-size: 10.5px;
+      font-size: 13px;
       fill: var(--ink-soft);
       text-anchor: middle;
       pointer-events: none;
@@ -345,17 +334,17 @@
     .graph-node.selected text { font-weight: 700; fill: var(--ink); }
     .graph-node.dim { opacity: 0.3; }
 
-    .reader-empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
-    .reader-title { margin: 0 0 4px; font-family: var(--font-serif); font-size: 24px; font-weight: 500; }
-    .reader-meta { display: flex; gap: 12px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); margin-bottom: 14px; }
+    .reader-empty { color: var(--muted); font-size: 14px; padding: 8px 0; }
+    .reader-title { margin: 0 0 4px; font-family: var(--font-serif); font-size: 25px; font-weight: 500; }
+    .reader-meta { display: flex; gap: 12px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 13.5px; color: var(--muted); margin-bottom: 14px; }
     .reader-body { border-top: 1px solid var(--rule); padding-top: 10px; max-height: 380px; overflow-y: auto; }
     .provenance { margin-top: 16px; border-top: 1px dashed var(--rule-strong); padding-top: 12px; display: grid; gap: 10px; }
-    .prov-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+    .prov-label { font-size: 14px; font-weight: 700; color: var(--ink-soft); }
     .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
     .chip {
       font-family: var(--font-mono);
-      font-size: 11px;
-      padding: 2px 7px;
+      font-size: 13px;
+      padding: 3px 8px;
       border: 1px solid var(--rule);
       background: var(--surface-alt);
       color: var(--ink-soft);
@@ -372,7 +361,7 @@
       background: var(--surface);
       border: 1px solid var(--rule-strong);
       font-family: var(--font-mono);
-      font-size: 12px;
+      font-size: 14px;
       color: var(--ink-soft);
     }
     .session-tab.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -390,18 +379,17 @@
     .event-card.role-tool::before { background: var(--amber); }
     .event-card.role-system::before { background: var(--red); }
     .event-card.flash { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue-bg); }
-    .event-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 13px; background: var(--surface-alt); border-bottom: 1px solid var(--rule); font-size: 11.5px; }
+    .event-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 14px; background: var(--surface-alt); border-bottom: 1px solid var(--rule); font-size: 13.5px; }
     .event-id { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
-    .tag { font-family: var(--font-mono); font-size: 10.5px; padding: 1px 6px; border: 1px solid var(--rule-strong); border-radius: 3px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .tag { font-family: var(--font-mono); font-size: 13px; padding: 1px 7px; border: 1px solid var(--rule-strong); border-radius: 3px; }
     .tag.user { color: var(--blue); background: var(--blue-bg); border-color: #c1cede; }
     .tag.assistant { color: var(--green); background: var(--green-bg); border-color: #bdd0c4; }
     .tag.tool { color: var(--amber); background: var(--amber-bg); border-color: #e3c7a4; }
     .tag.system { color: var(--red); background: var(--red-bg); border-color: #e0b8b3; }
-    .event-time { margin-left: auto; font-family: var(--font-mono); color: var(--muted); font-size: 11px; }
-    .event-hash { font-family: var(--font-mono); color: var(--muted); font-size: 10.5px; }
-    .event-content { padding: 11px 13px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
-    .event-meta { margin: 0 13px 11px; font-size: 11.5px; color: var(--muted); }
-    .event-meta pre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-alt); border: 1px solid var(--rule); overflow-x: auto; font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); }
+    .event-time { margin-left: auto; font-family: var(--font-mono); color: var(--muted); font-size: 13px; }
+    .event-content { padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
+    .event-meta { margin: 0 14px 12px; font-size: 13.5px; color: var(--muted); }
+    .event-meta pre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-alt); border: 1px solid var(--rule); overflow-x: auto; font-family: var(--font-mono); font-size: 13px; color: var(--ink-soft); }
 
     .run-list { display: grid; gap: 8px; max-height: 660px; overflow-y: auto; padding: 10px; }
     .run-item {
@@ -416,44 +404,43 @@
     .run-item:hover { border-color: var(--rule-strong); background: var(--surface-alt); }
     .run-item.active { border-color: var(--ink); background: var(--surface-alt); box-shadow: inset 3px 0 0 var(--ink); }
     .run-item-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .run-id { font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
-    .run-sub { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .run-id { font-family: var(--font-mono); font-size: 14px; font-weight: 600; }
+    .run-sub { font-size: 13.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 
     .stage-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
-    .stage-box { border: 1px solid var(--rule); background: var(--surface-alt); padding: 10px 12px; font-size: 12px; }
-    .stage-box h4 { margin: 0 0 5px; font-size: 12px; display: flex; justify-content: space-between; }
+    .stage-box { border: 1px solid var(--rule); background: var(--surface-alt); padding: 11px 13px; font-size: 14px; }
+    .stage-box h4 { margin: 0 0 6px; font-size: 15px; display: flex; justify-content: space-between; }
     .stage-box h4 .stage-name { text-transform: capitalize; }
-    .stage-box h4 span { font-family: var(--font-mono); font-weight: 400; color: var(--muted); font-size: 10.5px; }
-    .stage-box p { margin: 2px 0; color: var(--ink-soft); font-family: var(--font-mono); font-size: 11px; }
+    .stage-box h4 span { font-family: var(--font-mono); font-weight: 400; color: var(--muted); font-size: 13px; }
+    .stage-box p { margin: 3px 0; color: var(--ink-soft); font-family: var(--font-mono); font-size: 13.5px; }
 
     .diff-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-    .diff-stats { display: flex; gap: 10px; font-family: var(--font-mono); font-size: 11.5px; }
+    .diff-stats { display: flex; gap: 12px; font-family: var(--font-mono); font-size: 13.5px; }
     .diff-stats .add { color: var(--green); }
     .diff-stats .del { color: var(--red); }
     .diff-toggle { display: inline-flex; border: 1px solid var(--rule-strong); }
-    .diff-toggle button { border: 0; background: var(--surface); padding: 4px 10px; font-size: 11.5px; color: var(--ink-soft); }
+    .diff-toggle button { border: 0; background: var(--surface); padding: 5px 11px; font-size: 13.5px; color: var(--ink-soft); }
     .diff-toggle button + button { border-left: 1px solid var(--rule-strong); }
     .diff-toggle button.active { background: var(--ink); color: var(--paper); }
 
-    .diff-view { border: 1px solid var(--rule); overflow-x: auto; max-height: 460px; overflow-y: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; }
-    .diff-row { display: grid; grid-template-columns: 44px 44px 20px minmax(0, 1fr); min-width: 480px; }
-    .diff-row .gutter { padding: 1px 6px; text-align: right; color: var(--muted); background: var(--surface-alt); border-right: 1px solid var(--rule); user-select: none; font-size: 10.5px; }
+    .diff-view { border: 1px solid var(--rule); overflow-x: auto; max-height: 460px; overflow-y: auto; font-family: var(--font-mono); font-size: 13.5px; line-height: 1.55; }
+    .diff-row { display: grid; grid-template-columns: 46px 46px 22px minmax(0, 1fr); min-width: 480px; }
+    .diff-row .gutter { padding: 1px 6px; text-align: right; color: var(--muted); background: var(--surface-alt); border-right: 1px solid var(--rule); user-select: none; font-size: 13px; }
     .diff-row .sign { text-align: center; user-select: none; color: var(--muted); }
     .diff-row .code { padding: 1px 10px 1px 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .diff-row.add { background: var(--green-bg); }
     .diff-row.add .sign { color: var(--green); font-weight: 700; }
     .diff-row.del { background: var(--red-bg); }
     .diff-row.del .sign { color: var(--red); font-weight: 700; }
-    .diff-fold { padding: 4px 12px; background: var(--paper-deep); color: var(--muted); font-size: 11px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); cursor: pointer; width: 100%; text-align: left; border-left: 0; border-right: 0; }
+    .diff-fold { padding: 5px 12px; background: var(--paper-deep); color: var(--muted); font-size: 13px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); cursor: pointer; width: 100%; text-align: left; border-left: 0; border-right: 0; }
     .diff-fold:hover { color: var(--ink); background: #e2dacb; }
 
     .side-by-side { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .side-by-side pre { margin: 0; padding: 12px; border: 1px solid var(--rule); background: var(--surface-alt); font-family: var(--font-mono); font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 460px; overflow-y: auto; }
+    .side-by-side pre { margin: 0; padding: 12px; border: 1px solid var(--rule); background: var(--surface-alt); font-family: var(--font-mono); font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 460px; overflow-y: auto; }
 
-    .empty-state { padding: 28px 20px; text-align: center; color: var(--muted); font-size: 13px; }
+    .empty-state { padding: 28px 20px; text-align: center; color: var(--muted); font-size: 14.5px; }
     .empty-state strong { display: block; font-family: var(--font-serif); font-size: 18px; color: var(--ink-soft); margin-bottom: 4px; font-weight: 500; }
 
-    .footer { border-top: 1px solid var(--rule-strong); padding: 18px 0 28px; color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     .hidden { display: none !important; }
 
     @media (max-width: 1080px) {
@@ -483,7 +470,6 @@
         <div class="brand-mark" aria-hidden="true">M</div>
         <div>
           <h1>Memory Observatory</h1>
-          <p>Four-layer agent memory &amp; offline dreaming ledger</p>
         </div>
       </div>
       <div class="masthead-meta">
@@ -496,11 +482,11 @@
 
   <nav class="topnav" aria-label="Dashboard sections">
     <div class="shell topnav-inner">
-      <a href="#strata"><span class="num">01</span>Strata</a>
-      <a href="#context"><span class="num">02</span>Context Budget</a>
-      <a href="#wiki"><span class="num">03</span>Wiki Graph</a>
-      <a href="#transcripts"><span class="num">04</span>Transcripts</a>
-      <a href="#dreams"><span class="num">05</span>Dream Runs</a>
+      <a href="#strata">Overview</a>
+      <a href="#context">Context Budget</a>
+      <a href="#wiki">Wiki Graph</a>
+      <a href="#transcripts">Transcripts</a>
+      <a href="#dreams">Dream Runs</a>
       <span class="topnav-status" id="load-status" role="status">Connecting…</span>
     </div>
   </nav>
@@ -511,52 +497,42 @@
     <main>
       <section class="section" id="strata" aria-labelledby="strata-heading">
         <div class="section-head">
-          <div class="section-title">
-            <span class="section-index">01</span>
-            <h2 id="strata-heading">Four-Layer Memory Strata</h2>
-          </div>
-          <span class="section-sub">From raw tamper-evident logs to bounded injected context</span>
+          <h2 id="strata-heading">Four-Layer Memory</h2>
         </div>
         <div class="strata-grid" id="overview-cards"></div>
       </section>
 
       <section class="section" id="context" aria-labelledby="context-heading">
         <div class="section-head">
-          <div class="section-title">
-            <span class="section-index">02</span>
-            <h2 id="context-heading">Injected Context &amp; Budget</h2>
-          </div>
-          <span class="section-sub">Hard limits — never silently truncated</span>
+          <h2 id="context-heading">Injected Context &amp; Budget</h2>
         </div>
         <div class="split">
           <div class="panel">
             <div class="panel-head">
-              <h3>Budget Utilization</h3>
+              <h3>Budget</h3>
               <span class="pill ok" id="budget-pill">Within budget</span>
             </div>
             <div class="panel-body">
               <div class="meter-group">
                 <div>
                   <div class="meter-label">
-                    <strong>Line budget</strong>
+                    <strong>Lines</strong>
                     <span class="mono" id="lines-readout">0 / 200</span>
                   </div>
                   <div class="meter-track">
                     <div class="meter-fill" id="lines-fill"></div>
                     <div class="meter-threshold"></div>
                   </div>
-                  <div class="meter-scale"><span>0</span><span>80% warn</span><span id="lines-max">200 lines</span></div>
                 </div>
                 <div>
                   <div class="meter-label">
-                    <strong>UTF-8 byte budget</strong>
+                    <strong>UTF-8 bytes</strong>
                     <span class="mono" id="bytes-readout">0 / 25,600</span>
                   </div>
                   <div class="meter-track">
                     <div class="meter-fill" id="bytes-fill"></div>
                     <div class="meter-threshold"></div>
                   </div>
-                  <div class="meter-scale"><span>0</span><span>80% warn</span><span id="bytes-max">25,600 bytes</span></div>
                 </div>
               </div>
               <ul class="fact-list" id="context-facts"></ul>
@@ -565,7 +541,6 @@
           <div class="panel">
             <div class="panel-head">
               <h3>MEMORY.md</h3>
-              <span class="section-sub">Click [[wiki-links]] to inspect topic pages</span>
             </div>
             <div class="panel-body">
               <div class="markdown-view" id="memory-viewer"></div>
@@ -576,16 +551,12 @@
 
       <section class="section" id="wiki" aria-labelledby="wiki-heading">
         <div class="section-head">
-          <div class="section-title">
-            <span class="section-index">03</span>
-            <h2 id="wiki-heading">Wiki Representation Graph</h2>
-          </div>
-          <span class="section-sub">Linked topic pages with transcript provenance &amp; Borges bloat guard</span>
+          <h2 id="wiki-heading">Wiki Graph</h2>
         </div>
         <div class="split wiki-layout">
           <div class="panel graph-wrap">
             <div class="panel-head">
-              <h3>Link Topology</h3>
+              <h3>Topics</h3>
               <div class="graph-controls">
                 <button class="btn ghost small" id="graph-reheat" type="button">Reheat</button>
                 <button class="btn ghost small" id="graph-zoom-out" type="button" aria-label="Zoom out">−</button>
@@ -595,15 +566,13 @@
             </div>
             <svg class="graph-svg" id="wiki-graph" viewBox="0 0 680 470" role="img" aria-label="Interactive wiki link graph"></svg>
             <div class="graph-legend">
-              <span class="legend-item"><span class="legend-dot"></span>Topic page (click to read, drag to move)</span>
-              <span class="legend-item"><span class="legend-dot hollow"></span>Dangling target</span>
-              <span class="legend-item"><span class="legend-line"></span>[[wiki-link]]</span>
+              <span class="legend-item"><span class="legend-dot"></span>Page</span>
+              <span class="legend-item"><span class="legend-dot hollow"></span>Missing page</span>
             </div>
           </div>
           <div class="panel">
             <div class="panel-head">
               <h3>Topic Reader</h3>
-              <span class="section-sub" id="wiki-reader-count"></span>
             </div>
             <div class="panel-body" id="wiki-reader"></div>
           </div>
@@ -612,11 +581,7 @@
 
       <section class="section" id="transcripts" aria-labelledby="transcripts-heading">
         <div class="section-head">
-          <div class="section-title">
-            <span class="section-index">04</span>
-            <h2 id="transcripts-heading">Transcript Timeline</h2>
-          </div>
-          <span class="section-sub">Append-only JSONL with SHA-256 hash-chain verification</span>
+          <h2 id="transcripts-heading">Transcripts</h2>
         </div>
         <div class="session-tabs" id="session-tabs" role="tablist" aria-label="Transcript sessions"></div>
         <div class="timeline" id="transcript-timeline"></div>
@@ -624,35 +589,24 @@
 
       <section class="section" id="dreams" aria-labelledby="dreams-heading">
         <div class="section-head">
-          <div class="section-title">
-            <span class="section-index">05</span>
-            <h2 id="dreams-heading">Offline Dream Runs</h2>
-          </div>
-          <span class="section-sub">Audit → Consolidate → Curate · Line-level MEMORY.md diff</span>
+          <h2 id="dreams-heading">Dream Runs</h2>
         </div>
         <div class="split runs-layout">
           <div class="panel">
             <div class="panel-head">
-              <h3>Run History</h3>
-              <span class="section-sub" id="runs-count"></span>
+              <h3>History</h3>
             </div>
             <div class="run-list" id="dream-run-list"></div>
           </div>
           <div class="panel">
             <div class="panel-head">
               <h3 id="dream-detail-title">Run Report</h3>
-              <span class="section-sub" id="dream-detail-meta"></span>
             </div>
             <div class="panel-body" id="dream-run-detail"></div>
           </div>
         </div>
       </section>
     </main>
-
-    <footer class="footer">
-      <span>Mem Observatory · Local read-only inspection · Zero external requests</span>
-      <span>All stored content is rendered as plain text via DOM APIs.</span>
-    </footer>
   </div>
 
   <script>
@@ -832,12 +786,11 @@
         }
       }
 
-      function makeCard(layerClass, indexLabel, title) {
+      function makeCard(layerClass, title) {
         const card = el("article", `card ${layerClass}`);
         const top = el("div", "card-top");
-        top.appendChild(el("span", "card-kicker", indexLabel));
+        top.appendChild(el("h3", "", title));
         card.appendChild(top);
-        card.appendChild(el("h3", "", title));
         return { card, top };
       }
 
@@ -856,19 +809,17 @@
         const host = document.getElementById("overview-cards");
         host.replaceChildren();
 
-        const t = makeCard("layer-1", "Layer 01 · Ground Truth", "Transcripts");
+        const t = makeCard("layer-1", "1 · Transcripts");
         const tStat = el("div", "card-stat");
         tStat.appendChild(el("span", "big", fmtInt(overview.counts.transcripts)));
         tStat.appendChild(el("span", "unit", "events"));
         t.card.appendChild(tStat);
         const tFoot = el("div", "card-foot");
         addKv(tFoot, "Sessions", fmtInt(overview.counts.sessions));
-        addKv(tFoot, "Characters", fmtInt(overview.transcripts.total_chars));
-        addKv(tFoot, "Est. tokens", `~${fmtInt(overview.transcripts.estimated_tokens)}`);
         t.card.appendChild(tFoot);
         host.appendChild(t.card);
 
-        const n = makeCard("layer-2", "Layer 02 · Salient Notes", "Memory Notes");
+        const n = makeCard("layer-2", "2 · Memory Notes");
         const nStat = el("div", "card-stat");
         nStat.appendChild(el("span", "big", fmtInt(overview.counts.notes)));
         nStat.appendChild(el("span", "unit", "notes"));
@@ -886,38 +837,37 @@
         const nFoot = el("div", "card-foot");
         addKv(nFoot, "Verified", fmtInt(byStatus.verified));
         addKv(nFoot, "Unverified", fmtInt(byStatus.unverified));
-        addKv(nFoot, "Stale / archived", fmtInt(byStatus.stale));
+        addKv(nFoot, "Stale", fmtInt(byStatus.stale));
         n.card.appendChild(nFoot);
         host.appendChild(n.card);
 
-        const w = makeCard("layer-3", "Layer 03 · Linked Map", "Wiki");
+        const w = makeCard("layer-3", "3 · Wiki");
         const wStat = el("div", "card-stat");
         wStat.appendChild(el("span", "big", fmtInt(overview.counts.wiki)));
-        wStat.appendChild(el("span", "unit", "topic pages"));
+        wStat.appendChild(el("span", "unit", "pages"));
         w.card.appendChild(wStat);
         const wFoot = el("div", "card-foot");
         const edgeCount = state.wiki ? state.wiki.graph.edges.length : 0;
-        addKv(wFoot, "Directed links", fmtInt(edgeCount));
-        addKv(wFoot, "Dangling links", fmtInt(overview.dangling_links.length));
+        addKv(wFoot, "Links", fmtInt(edgeCount));
+        addKv(wFoot, "Missing targets", fmtInt(overview.dangling_links.length));
         const ratio = Number(overview.bloat_check.ratio || 0);
-        addKv(wFoot, "Borges ratio", `${ratio.toFixed(3)}${overview.borges_warning ? " (warn)" : ""}`);
+        addKv(wFoot, "Borges ratio", `${ratio.toFixed(2)}${overview.borges_warning ? " (warn)" : ""}`);
         w.card.appendChild(wFoot);
         host.appendChild(w.card);
 
-        const c = makeCard("layer-4", "Layer 04 · Session Start", "Injected Context");
-        const cStat = el("div", "card-stat");
-        cStat.appendChild(el("span", "big", fmtInt(overview.memory.lines)));
-        cStat.appendChild(el("span", "unit", `/ ${fmtInt(overview.memory.max_context_lines)} lines`));
-        c.card.appendChild(cStat);
+        const c = makeCard("layer-4", "4 · Injected Context");
         const pill = el(
           "span",
           `pill ${overview.memory.within_budget ? "ok" : "err"}`,
           overview.memory.within_budget ? "Within budget" : "Over budget"
         );
         c.top.appendChild(pill);
+        const cStat = el("div", "card-stat");
+        cStat.appendChild(el("span", "big", fmtInt(overview.memory.lines)));
+        cStat.appendChild(el("span", "unit", `/ ${fmtInt(overview.memory.max_context_lines)} lines`));
+        c.card.appendChild(cStat);
         const cFoot = el("div", "card-foot");
         addKv(cFoot, "UTF-8 bytes", `${fmtInt(overview.memory.bytes)} / ${fmtInt(overview.memory.max_context_bytes)}`);
-        addKv(cFoot, "Est. tokens", `~${fmtInt(overview.memory.estimated_tokens)}`);
         addKv(cFoot, "Dream runs", fmtInt(overview.counts.runs));
         c.card.appendChild(cFoot);
         host.appendChild(c.card);
@@ -937,8 +887,6 @@
         const mem = overview.memory;
         document.getElementById("lines-readout").textContent = `${fmtInt(mem.lines)} / ${fmtInt(mem.max_context_lines)} (${Math.round((mem.lines / mem.max_context_lines) * 100)}%)`;
         document.getElementById("bytes-readout").textContent = `${fmtInt(mem.bytes)} / ${fmtInt(mem.max_context_bytes)} (${Math.round((mem.bytes / mem.max_context_bytes) * 100)}%)`;
-        document.getElementById("lines-max").textContent = `${fmtInt(mem.max_context_lines)} lines`;
-        document.getElementById("bytes-max").textContent = `${fmtInt(mem.max_context_bytes)} bytes`;
         updateMeter("lines-fill", mem.lines, mem.max_context_lines);
         updateMeter("bytes-fill", mem.bytes, mem.max_context_bytes);
 
@@ -951,9 +899,10 @@
         const rows = [
           ["Estimated tokens", `~${fmtInt(mem.estimated_tokens)}`],
           ["Prompt profile", overview.prompt_profile],
-          ["Broken MEMORY.md links", overview.broken_links.length ? overview.broken_links.join(", ") : "none"],
-          ["Schema version", `v${overview.schema_version}`],
         ];
+        if (overview.broken_links.length) {
+          rows.push(["Broken links", overview.broken_links.join(", ")]);
+        }
         for (const [label, value] of rows) {
           const item = el("li");
           item.appendChild(el("span", "", label));
@@ -992,7 +941,7 @@
         let minY = Infinity;
         let maxY = -Infinity;
         for (const node of graph.nodes) {
-          const halfLabel = Math.max(22, node.id.length * 3.1);
+          const halfLabel = Math.max(24, node.id.length * 3.6);
           minX = Math.min(minX, node.x - halfLabel);
           maxX = Math.max(maxX, node.x + halfLabel);
           minY = Math.min(minY, node.y - 16);
@@ -1277,7 +1226,6 @@
         const host = document.getElementById("wiki-reader");
         host.replaceChildren();
         const pages = state.wiki?.pages || [];
-        document.getElementById("wiki-reader-count").textContent = `${pages.length} page(s)`;
 
         if (!pages.length && !(state.wiki?.dangling_links || []).length) {
           host.appendChild(el("div", "reader-empty", "No wiki pages have been consolidated yet."));
@@ -1320,7 +1268,6 @@
         host.appendChild(el("h3", "reader-title", page.title));
         const meta = el("div", "reader-meta");
         meta.appendChild(el("span", "", `[[${page.slug}]]`));
-        meta.appendChild(el("span", "", `Updated ${fmtTime(page.updated_at)}`));
         host.appendChild(meta);
 
         const body = el("div", "markdown-view reader-body");
@@ -1328,7 +1275,7 @@
         host.appendChild(body);
 
         const prov = el("div", "provenance");
-        prov.appendChild(el("div", "prov-label", "Provenance & Citations"));
+        prov.appendChild(el("div", "prov-label", "Sources"));
         const notesRow = el("div", "chip-row");
         if (page.source_notes.length) {
           for (const noteId of page.source_notes) notesRow.appendChild(el("span", "chip", noteId));
@@ -1399,7 +1346,6 @@
           head.appendChild(el("span", "event-id", event.id));
           head.appendChild(el("span", `tag ${event.role}`, event.role));
           head.appendChild(el("span", "tag", event.kind));
-          head.appendChild(el("span", "event-hash", `#${event.hash.slice(0, 10)}`));
           head.appendChild(el("span", "event-time", fmtTime(event.timestamp)));
           card.appendChild(head);
           card.appendChild(el("div", "event-content", event.content));
@@ -1545,14 +1491,12 @@
         const list = document.getElementById("dream-run-list");
         list.replaceChildren();
         const runs = state.runs?.runs || [];
-        document.getElementById("runs-count").textContent = `${runs.length} run(s)`;
         if (!runs.length) {
           list.appendChild(el("div", "empty-state", "No dream runs recorded yet."));
           document.getElementById("dream-run-detail").replaceChildren(
             el("div", "empty-state", "Run 'mem dream' to audit notes, consolidate the wiki, and curate MEMORY.md.")
           );
           document.getElementById("dream-detail-title").textContent = "Run Report";
-          document.getElementById("dream-detail-meta").textContent = "";
           return;
         }
         if (!runs.some((run) => run.run_id === state.selectedRunId)) {
@@ -1568,13 +1512,9 @@
           item.appendChild(top);
           const sub = el("div", "run-sub");
           sub.appendChild(el("span", "", fmtTime(run.finished_at || run.started_at)));
-          sub.appendChild(
-            el(
-              "span",
-              "",
-              `corrected ${run.counts.notes_corrected || 0} · wiki ${run.counts.wiki_pages || 0} · ${run.counts.memory_lines || 0} lines`
-            )
-          );
+          if (run.counts.notes_corrected) {
+            sub.appendChild(el("span", "", `corrected ${run.counts.notes_corrected}`));
+          }
           item.appendChild(sub);
           item.addEventListener("click", () => {
             state.selectedRunId = run.run_id;
@@ -1613,8 +1553,6 @@
         if (!run) return;
 
         document.getElementById("dream-detail-title").textContent = run.run_id;
-        document.getElementById("dream-detail-meta").textContent =
-          `${run.status} · snapshot ${run.snapshot_id || "—"} · ${fmtTime(run.started_at)}`;
 
         if (run.error) {
           host.appendChild(el("div", "banner err", run.error));
@@ -1639,13 +1577,11 @@
         const ops = computeLineDiff(run.before_memory_md, run.after_memory_md);
         const added = ops.filter((op) => op.type === "add").length;
         const removed = ops.filter((op) => op.type === "del").length;
-        const unchanged = ops.filter((op) => op.type === "equal").length;
 
         const toolbar = el("div", "diff-toolbar");
         const stats = el("div", "diff-stats");
         stats.appendChild(el("span", "add", `+${added} added`));
         stats.appendChild(el("span", "del", `−${removed} removed`));
-        stats.appendChild(el("span", "", `${unchanged} unchanged`));
         toolbar.appendChild(stats);
 
         const toggle = el("div", "diff-toggle");
