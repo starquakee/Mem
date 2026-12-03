@@ -58,3 +58,14 @@ Source PRD: tasks/prd-typescript-rewrite.md
   - `frontmatter.ts` is a dependency-free leaf module reused by `wiki.ts` (US-106).
   - NoteStore method options are camelCase (`sessionId`, `sourceEvents`, `incrementUse`); wire objects remain snake_case.
 ---
+
+## 2026-12-03 21:42 CST - US-105
+- Implemented: `ContextManager` (`measure`, `validate`, `load`, `write`, `brokenLinks`), `BudgetExceededError`, `countLines`, `WIKI_LINK_RE` / `extractLinks` (using `pyStrip`), lone-surrogate rejection, and 79 focused tests (292 unit total).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-105` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/context.test.js` -> PASS (79 passed)
+- **Learnings for future iterations:**
+  - `BudgetUsage` uses snake_case wire fields (`estimated_tokens`, `within_budget`, etc.).
+  - `WIKI_LINK_RE` is a shared `/g` regex — use `matchAll`/`replace` (not `.test()`/`.exec()` without resetting `lastIndex`).
+---
