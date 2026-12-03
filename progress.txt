@@ -170,3 +170,16 @@ Coder infrastructure failure: coder adapter exited with status 1
   - CLI `demo` calls `mem.demo.run_demo(store.root, scenario=...)`; CLI `serve` calls `mem.web.serve(store, host=..., port=...)` — implement those exact entry points in US-013/US-014 without editing `cli.py`.
   - Default `deterministic_consolidate` archives consolidated notes to `stale` once represented in wiki pages; check audit stage or wiki content for verified-rule assertions.
 ---
+
+## 2026-12-03 18:20 CST - US-013
+- Implemented: `src/mem/demo.py` (`run_mt_moon_demo`, `run_continual_learning_demo`, `run_demo`) and 6 E2E tests (direct API + real `mem demo` CLI subprocess). Mt. Moon wrong east-side note is audited to west, consolidated to `[[mt-moon]]`, and surfaced in Session 2 `MEMORY.md`. Continual learning lifts accuracy 25% -> 85% -> 100% across 3 sessions with 326 notes while `MEMORY.md` stays at ~34 lines / 3.4 KB.
+- Orchestrator cross-story repair: updated US-012's `test_cli_import_has_no_eager_demo_or_web_imports` to block `mem.demo`/`mem.web` via `sys.meta_path` (same assertions), replacing the stale assumption that those modules don't exist yet.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-013` -> PASS
+  - `uv run pytest tests/e2e/test_mt_moon_correction.py tests/e2e/test_continual_learning.py -q` -> PASS
+  - `uv run ruff check src tests && uv run pytest -q` -> PASS (861 passed)
+- **Learnings for future iterations:**
+  - `mem demo --root <dir>` runs both scenarios on `<dir>/.mem/`; re-running the same scenario on the same root raises `ValueError` (deterministic session IDs).
+  - `mem status --json` reports layer counts, budget, links, bloat warning, and last dream run — useful for US-014's `/api/overview`.
+---
