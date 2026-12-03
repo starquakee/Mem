@@ -18,8 +18,8 @@
         "Focused tests pass"
       ],
       "priority": 1,
-      "passes": false,
-      "notes": "Blocked; WIP: ralph-wip/us-001-164005-77b854",
+      "passes": true,
+      "notes": "",
       "ownedPaths": [
         "pyproject.toml",
         ".python-version",
