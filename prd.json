@@ -19,7 +19,7 @@
       ],
       "priority": 1,
       "passes": false,
-      "notes": "",
+      "notes": "Blocked; WIP: ralph-wip/us-001-164005-77b854",
       "ownedPaths": [
         "pyproject.toml",
         ".python-version",
