@@ -28,7 +28,12 @@ __all__ = [
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
-INDEX_HTML_PATH = Path(__file__).resolve().parents[2] / "web" / "index.html"
+_PACKAGE_ROOT = Path(__file__).resolve().parents[2]
+INDEX_HTML_PATH = (
+    _PACKAGE_ROOT / "web" / "index.html"
+    if (_PACKAGE_ROOT / "web" / "index.html").is_file()
+    else Path(__file__).resolve().parents[3] / "web" / "index.html"
+)
 
 _INLINE_SCRIPT_RE = re.compile(r"<script(?![^>]*\bsrc\s*=)[^>]*>(.*?)</script>", re.DOTALL | re.I)
 _INLINE_STYLE_RE = re.compile(r"<style[^>]*>(.*?)</style>", re.DOTALL | re.I)

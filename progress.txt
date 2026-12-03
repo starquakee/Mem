@@ -10,3 +10,15 @@ Source PRD: tasks/prd-typescript-rewrite.md
 - Tests use `node:test` + `node:assert/strict`, compiled via `tsc -p tsconfig.test.json` into `.test-build/` and run with `node --test`.
 - `.mem/` v1 format must stay byte-compatible with `python/` (canonical JSON sorted keys, strict `\n` splitting, frontmatter rules, `estimateTokens` by code point).
 - Use `withFileLock` (`openSync(..., "wx")` + PID liveness + stale timeout) instead of POSIX `flock`.
+
+## 2026-12-03 20:50 CST - US-101
+- Implemented: Migrated Python package to `python/` (896 Python tests still pass), root ESM `package.json` (`agent-mem@0.2.0`, zero runtime deps, `typescript@^7.0.2` + `@types/node`), strict `NodeNext` tsconfigs, `src/config.ts`, `src/models.ts` (snake_case wire models, microsecond `nowIso`, code-point `estimateTokens` & `canonicalJson`, SHA-256 helpers), and 49 TS tests including live Python hash parity.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-101` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/models.test.js` -> PASS (49 passed)
+- **Learnings for future iterations:**
+  - Pass globs (not bare directories) to `node --test` on Node 22–25; TS 7 requires `"types": ["node"]` in `tsconfig.json`.
+  - Use `uv run --project python ...` or `.venv/bin/python3` with `PYTHONPATH=python/src` (macOS `/usr/bin/python3` is 3.9).
+  - `canonicalJson` rejects floats/unsafe ints/non-plain objects; snake_case wire interfaces avoid mapping layers.
+---
