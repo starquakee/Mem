@@ -160,7 +160,7 @@
         "Focused tests pass"
       ],
       "priority": 6,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "ownedPaths": [
         "src/wiki.ts",
