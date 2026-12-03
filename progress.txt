@@ -91,3 +91,13 @@ Source PRD: tasks/prd-typescript-rewrite.md
   - Do NOT add the `u` flag to `/[a-z0-9_]/i` when porting Python `re.ASCII` case-insensitivity (JS `iu` folds `ſ`/`K`).
   - `SearchEngine.query(text, { limit, includeTranscripts, expandWiki, maxTokens })` returns snake_case `SearchResult[]`.
 ---
+
+## 2026-12-03 22:20 CST - US-108
+- Implemented: `MINIMAL_PROMPT` / `GUIDED_PROMPT` / `getPromptProfile` and `SessionCapture` (`sessionStart` -> `{memory_md, prompt, budget, warnings}`, `recordEvent`, `recordNote`, pre-resolving `recordFeedback` with positional + options overloads) with 59 focused tests (495 unit total).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-108` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/capture.test.js` -> PASS (59 passed)
+- **Learnings for future iterations:**
+  - `sessionStart()` returns snake_case `memory_md`; `recordNote`/`recordFeedback` accept both positional args and camelCase option objects.
+---
