@@ -124,3 +124,13 @@ Source PRD: tasks/prd-typescript-rewrite.md
   - Check subclass `instanceof` (`EventNotFoundError` / `NoteNotFoundError`) before base-class errors when mapping Python `KeyError` vs `ValueError`.
   - Use function replacers or `split/join` instead of string replacements in JS so `$&`/`$1` in LLM text stay literal.
 ---
+
+## 2026-12-03 23:05 CST - US-111
+- Implemented: `consolidateWiki` (`ConsolidateResult`, `ConsolidateValidationError`, `prevalidateMemoryRepairs`, deterministic tag-grouped consolidation) and `curateContext` (`CurateResult`, UTC-safe `scoreCandidate`, descending Wiki pointer ranking over all notes, proposed-page link validation, deterministic budgeted promotion/demotion) with 63 focused tests (722 unit total).
+- Review: APPROVED at R1; orchestrator fixed one test temp-dir cleanup stub.
+- Validation:
+  - `scripts/ralph/validate.sh US-111` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/dream-consolidate.test.js .test-build/test/unit/dream-curate.test.js` -> PASS (63 passed)
+- **Learnings for future iterations:**
+  - `consolidateWiki` archives consolidated active notes to `stale` once represented in Wiki pages; `curateContext` emits `## Rules` for active verified notes and `## Wiki` pointers.
+---
