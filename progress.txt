@@ -127,3 +127,14 @@ Coder infrastructure failure: coder adapter exited with status 1
   - `session_start(profile=None)` returns `{"memory_md", "prompt", "budget", "warnings"}`; over-budget `MEMORY.md` yields `memory_md=""` + warning without crashing.
   - `record_feedback` pre-resolves all `note_ids` before appending the feedback event and marking notes `verified`/`stale`.
 ---
+
+## 2026-12-03 17:35 CST - US-009
+- Implemented: `mem.llm` (`Dreamer` protocol, `DreamerError`, `extract_json`, extensible `ScriptedDreamer`, urllib-only `OpenAICompatibleDreamer`, `CLIDreamer` + `create_dreamer`) and 96 offline mocked tests.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-009` -> PASS (729 unit tests)
+  - `uv run pytest tests/unit/test_llm.py -q` -> PASS (96 passed)
+- **Learnings for future iterations:**
+  - `ScriptedDreamer.has_custom_handler(stage)` and `default_handler()` / `register_default_handler()` let US-010/US-011 add deterministic rule defaults cleanly.
+  - `CLIDreamer` places custom flags before `-p` and uses `stdin=DEVNULL`; `create_dreamer` supports `scripted`, `openai`, `kimi`, `claude`.
+---
