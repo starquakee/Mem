@@ -159,3 +159,14 @@ Coder infrastructure failure: coder adapter exited with status 1
 - **Learnings for future iterations:**
   - `curate_context` emits `## Rules` for active verified notes and `## Wiki` `- [[slug]] — summary` pointers (summary from first note on the page) — keep in mind for US-013 demo assertions.
 ---
+
+## 2026-12-03 18:05 CST - US-012
+- Implemented: `run_dream` (lockfile + snapshot + isolated staging + atomic directory/file swap + run report), `rollback_dream`, `list_dream_runs`, and full `mem` CLI (`init`, `log`, `note`, `context`, `search`, `dream`, `rollback`, `status`, `prompt`, lazy `demo`/`serve`) with 19 unit + 8 E2E subprocess tests.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-012` -> PASS (847 unit tests)
+  - `uv run pytest tests/unit/test_dream.py tests/e2e/test_cli_workflow.py -q` -> PASS (27 passed)
+- **Learnings for future iterations:**
+  - CLI `demo` calls `mem.demo.run_demo(store.root, scenario=...)`; CLI `serve` calls `mem.web.serve(store, host=..., port=...)` — implement those exact entry points in US-013/US-014 without editing `cli.py`.
+  - Default `deterministic_consolidate` archives consolidated notes to `stale` once represented in wiki pages; check audit stage or wiki content for verified-rule assertions.
+---
