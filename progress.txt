@@ -59,3 +59,15 @@ Reviewer infrastructure failure: reviewer adapter exited with status 1
 Coder infrastructure failure: coder adapter exited with status 1
 ```
 ---
+
+## 2026-12-03 16:56 CST - US-003
+- Implemented: `TranscriptStore` append-only JSONL with canonical SHA-256 chain, `flock` + thread-lock serialization, strict `\n` splitting (not `splitlines()`), unterminated-tail refusal, `get_event`, `verify_chain`, `stats`, and 97 focused tests.
+- Review: APPROVED at R2 (R1 fixed appending to logs missing a trailing newline, and tightened `EVENT_ID_RE` to ASCII `[0-9]`).
+- Validation:
+  - `scripts/ralph/validate.sh US-003` -> PASS (227 unit tests)
+  - `uv run pytest tests/unit/test_transcripts.py -q` -> PASS (97 passed)
+- **Learnings for future iterations:**
+  - With `ensure_ascii=False`, never use `str.splitlines()` on JSONL (it splits on `\u2028`/`\u2029`/`\x85`); split strictly on `"\n"`.
+  - Refuse to append when a non-empty JSONL file lacks a trailing `\n`.
+  - `get_event(ref)` raises `ValueError` for malformed refs and `KeyError` for missing events; `verify_chain` returns `True` for missing/empty logs.
+---
