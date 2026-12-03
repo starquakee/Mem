@@ -50,7 +50,7 @@
         "Focused tests pass"
       ],
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "ownedPaths": [
         "src/mem/store.py",
