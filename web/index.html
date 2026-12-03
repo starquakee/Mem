@@ -1,0 +1,1786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mem — Agent Memory Observatory</title>
+  <style>
+    :root {
+      --paper: #f3efe6;
+      --paper-deep: #eae4d7;
+      --surface: #fbf9f4;
+      --surface-alt: #f6f2e9;
+      --ink: #1d1b16;
+      --ink-soft: #4a463d;
+      --muted: #7a7366;
+      --rule: #d9d1c2;
+      --rule-strong: #bfb5a2;
+      --green: #235c48;
+      --green-bg: #e3ede6;
+      --amber: #9e5210;
+      --amber-bg: #f6e8d5;
+      --red: #a12b2b;
+      --red-bg: #f5e1de;
+      --blue: #2b4a73;
+      --blue-bg: #e3e9f2;
+      --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+      --font-sans: "Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", sans-serif;
+      --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      --shadow: 3px 3px 0 rgba(29, 27, 22, 0.05);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background-color: var(--paper);
+      background-image: radial-gradient(rgba(29, 27, 22, 0.05) 0.55px, transparent 0.55px);
+      background-size: 7px 7px;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; }
+    button { font-family: inherit; cursor: pointer; }
+    button:focus-visible, a:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 2px;
+    }
+
+    .shell { max-width: 1380px; margin: 0 auto; padding: 0 28px; }
+
+    .masthead {
+      padding: 30px 0 22px;
+      border-bottom: 1px solid var(--rule-strong);
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .brand { display: flex; align-items: center; gap: 16px; }
+    .brand-mark {
+      width: 52px;
+      height: 52px;
+      border: 1.5px solid var(--ink);
+      background: var(--ink);
+      color: var(--paper);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-serif);
+      font-size: 21px;
+      letter-spacing: 0.06em;
+      box-shadow: var(--shadow);
+    }
+    .brand h1 {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-weight: 500;
+      font-size: clamp(26px, 3.2vw, 38px);
+      line-height: 1.08;
+      letter-spacing: -0.015em;
+    }
+    .brand p { margin: 5px 0 0; color: var(--muted); font-size: 13px; letter-spacing: 0.02em; }
+
+    .masthead-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .store-path {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-soft);
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      padding: 6px 10px;
+      max-width: 340px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border: 1px solid var(--rule-strong);
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      background: var(--surface);
+      color: var(--ink-soft);
+      white-space: nowrap;
+    }
+    .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .pill.ok { color: var(--green); border-color: #b5cbbd; background: var(--green-bg); }
+    .pill.warn { color: var(--amber); border-color: #e0c39c; background: var(--amber-bg); }
+    .pill.err { color: var(--red); border-color: #dfb3ae; background: var(--red-bg); }
+    .pill.info { color: var(--blue); border-color: #b9c7db; background: var(--blue-bg); }
+
+    .btn {
+      border: 1px solid var(--ink);
+      background: var(--ink);
+      color: var(--paper);
+      padding: 7px 13px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
+    }
+    .btn:hover { transform: translate(-1px, -1px); box-shadow: 2px 2px 0 rgba(29, 27, 22, 0.25); }
+    .btn:active { transform: translate(0, 0); box-shadow: none; }
+    .btn.ghost { background: var(--surface); color: var(--ink); border-color: var(--rule-strong); }
+    .btn.ghost:hover { border-color: var(--ink); }
+    .btn.small { padding: 4px 9px; font-size: 11px; }
+    .btn.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+    .topnav {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(243, 239, 230, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--rule);
+    }
+    .topnav-inner { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 9px 0; }
+    .topnav a {
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-soft);
+      padding: 5px 11px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: background 120ms ease, border-color 120ms ease;
+    }
+    .topnav a:hover { background: var(--surface); border-color: var(--rule); color: var(--ink); }
+    .topnav a .num { font-family: var(--font-mono); color: var(--muted); margin-right: 5px; font-size: 11px; }
+    .topnav-status { margin-left: auto; font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; padding-left: 12px; }
+
+    .banner-stack { margin-top: 18px; display: grid; gap: 8px; }
+    .banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 11px 15px;
+      border: 1px solid;
+      font-size: 13px;
+    }
+    .banner.warn { background: var(--amber-bg); border-color: #dfc094; color: #6f3a0a; }
+    .banner.err { background: var(--red-bg); border-color: #ddb0ab; color: #7c1f1f; }
+    .banner strong { font-weight: 700; }
+
+    main { padding: 10px 0 60px; }
+
+    .section { margin-top: 40px; animation: rise 480ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .section:nth-of-type(2) { animation-delay: 70ms; }
+    .section:nth-of-type(3) { animation-delay: 140ms; }
+    .section:nth-of-type(4) { animation-delay: 210ms; }
+    .section:nth-of-type(5) { animation-delay: 280ms; }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--rule-strong);
+      padding-bottom: 9px;
+      flex-wrap: wrap;
+    }
+    .section-title { display: flex; align-items: baseline; gap: 12px; }
+    .section-index { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: 0.05em; }
+    .section-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 500; font-size: 25px; letter-spacing: -0.01em; }
+    .section-sub { color: var(--muted); font-size: 12.5px; }
+
+    .strata-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      box-shadow: var(--shadow);
+      padding: 18px 19px 16px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: transform 140ms ease, border-color 140ms ease;
+    }
+    .card:hover { transform: translateY(-2px); border-color: var(--rule-strong); }
+    .card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--accent, var(--ink)); }
+    .card.layer-1 { --accent: var(--blue); }
+    .card.layer-2 { --accent: var(--amber); }
+    .card.layer-3 { --accent: var(--green); }
+    .card.layer-4 { --accent: var(--ink); }
+
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .card-kicker { font-family: var(--font-mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .card h3 { margin: 0; font-family: var(--font-serif); font-size: 19px; font-weight: 500; }
+    .card-stat { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; }
+    .card-stat .big { font-family: var(--font-serif); font-size: 44px; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .card-stat .unit { color: var(--muted); font-size: 13px; }
+    .card-foot { margin-top: auto; display: grid; gap: 6px; font-size: 12px; color: var(--ink-soft); }
+    .kv { display: flex; justify-content: space-between; gap: 10px; border-top: 1px dashed var(--rule); padding-top: 5px; }
+    .kv span:first-child { color: var(--muted); }
+    .kv span:last-child { font-family: var(--font-mono); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+
+    .status-bar { display: flex; height: 6px; background: var(--paper-deep); overflow: hidden; gap: 1px; }
+    .status-bar span { display: block; height: 100%; }
+    .status-bar .seg-verified { background: var(--green); }
+    .status-bar .seg-unverified { background: var(--amber); }
+    .status-bar .seg-stale { background: var(--muted); }
+
+    .split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 18px; align-items: start; }
+    .split.wiki-layout { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+    .split.runs-layout { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      box-shadow: var(--shadow);
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--rule);
+      background: var(--surface-alt);
+      flex-wrap: wrap;
+    }
+    .panel-head h3 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.02em; }
+    .panel-body { padding: 16px; }
+    .panel-body.flush { padding: 0; }
+
+    .meter-group { display: grid; gap: 18px; }
+    .meter-label { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px; font-size: 12px; }
+    .meter-label strong { font-size: 13px; }
+    .meter-label .mono { font-family: var(--font-mono); font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+    .meter-track { position: relative; height: 12px; background: var(--paper-deep); border: 1px solid var(--rule); }
+    .meter-fill { height: 100%; width: 0; background: var(--green); transition: width 500ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .meter-fill.warn { background: var(--amber); }
+    .meter-fill.err { background: var(--red); }
+    .meter-threshold { position: absolute; top: -3px; bottom: -3px; left: 80%; width: 1px; background: var(--ink-soft); opacity: 0.55; }
+    .meter-scale { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+    .fact-list { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 12.5px; }
+    .fact-list li { display: flex; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 1px dashed var(--rule); }
+    .fact-list li span:first-child { color: var(--muted); }
+    .fact-list li span:last-child { font-family: var(--font-mono); font-size: 12px; text-align: right; }
+
+    .markdown-view { font-size: 13.5px; line-height: 1.65; overflow-wrap: anywhere; }
+    .markdown-view .md-line { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 10px; min-height: 1.65em; }
+    .markdown-view .ln { font-family: var(--font-mono); font-size: 11px; color: var(--muted); text-align: right; user-select: none; padding-top: 2px; }
+    .markdown-view .md-h1, .markdown-view .md-h2, .markdown-view .md-h3 {
+      font-family: var(--font-serif);
+      font-weight: 600;
+      margin: 10px 0 4px;
+      line-height: 1.3;
+    }
+    .markdown-view .md-h1 { font-size: 21px; border-bottom: 1px solid var(--rule); padding-bottom: 5px; }
+    .markdown-view .md-h2 { font-size: 17px; }
+    .markdown-view .md-h3 { font-size: 14.5px; font-family: var(--font-sans); font-weight: 700; }
+    .markdown-view .md-bullet { color: var(--ink); padding-left: 12px; position: relative; }
+    .markdown-view .md-bullet::before { content: "•"; position: absolute; left: 0; color: var(--muted); }
+
+    .wiki-link {
+      display: inline;
+      border: 0;
+      padding: 0 2px;
+      background: transparent;
+      color: var(--blue);
+      font: inherit;
+      text-decoration: underline;
+      text-decoration-style: dotted;
+      text-underline-offset: 3px;
+      border-radius: 2px;
+    }
+    .wiki-link:hover { background: var(--blue-bg); text-decoration-style: solid; }
+    .wiki-link.dangling { color: var(--red); background: var(--red-bg); }
+
+    .graph-wrap { position: relative; background: radial-gradient(circle at 50% 45%, #fbf9f4 0%, #f1ece1 100%); }
+    .graph-svg { display: block; width: 100%; height: 470px; touch-action: none; user-select: none; }
+    .graph-controls { display: flex; gap: 6px; align-items: center; }
+    .graph-legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 9px 16px; border-top: 1px solid var(--rule); font-size: 11.5px; color: var(--muted); background: var(--surface-alt); }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .legend-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--blue); }
+    .legend-dot.hollow { background: transparent; border: 1.5px dashed var(--red); }
+    .legend-line { width: 16px; height: 1.5px; background: var(--rule-strong); }
+
+    .graph-edge { stroke: #b9af9d; stroke-width: 1.2; transition: stroke 120ms ease, stroke-width 120ms ease; }
+    .graph-edge.highlight { stroke: var(--blue); stroke-width: 2; }
+    .graph-edge.dim { opacity: 0.22; }
+    .graph-node { cursor: grab; }
+    .graph-node:active { cursor: grabbing; }
+    .graph-node circle { fill: var(--surface); stroke: var(--blue); stroke-width: 1.8; transition: r 120ms ease, fill 120ms ease; }
+    .graph-node:hover circle, .graph-node.selected circle { fill: var(--blue); }
+    .graph-node.dangling circle { stroke: var(--red); stroke-dasharray: 3 3; fill: var(--red-bg); }
+    .graph-node.dangling:hover circle, .graph-node.dangling.selected circle { fill: var(--red); }
+    .graph-node text {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      fill: var(--ink-soft);
+      text-anchor: middle;
+      pointer-events: none;
+      paint-order: stroke;
+      stroke: var(--surface);
+      stroke-width: 3px;
+      stroke-linejoin: round;
+    }
+    .graph-node.selected text { font-weight: 700; fill: var(--ink); }
+    .graph-node.dim { opacity: 0.3; }
+
+    .reader-empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+    .reader-title { margin: 0 0 4px; font-family: var(--font-serif); font-size: 24px; font-weight: 500; }
+    .reader-meta { display: flex; gap: 12px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); margin-bottom: 14px; }
+    .reader-body { border-top: 1px solid var(--rule); padding-top: 10px; max-height: 380px; overflow-y: auto; }
+    .provenance { margin-top: 16px; border-top: 1px dashed var(--rule-strong); padding-top: 12px; display: grid; gap: 10px; }
+    .prov-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border: 1px solid var(--rule);
+      background: var(--surface-alt);
+      color: var(--ink-soft);
+      border-radius: 3px;
+    }
+    button.chip:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-bg); }
+
+    .session-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .session-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      background: var(--surface);
+      border: 1px solid var(--rule-strong);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-soft);
+    }
+    .session-tab.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+    .chain-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .chain-dot.bad { background: var(--red); }
+    .session-tab.active .chain-dot { background: #7fd3a8; }
+    .session-tab.active .chain-dot.bad { background: #ff9a8f; }
+
+    .timeline { position: relative; display: grid; gap: 12px; padding-left: 22px; max-height: 640px; overflow-y: auto; }
+    .timeline::before { content: ""; position: absolute; left: 6px; top: 6px; bottom: 6px; width: 1px; background: var(--rule-strong); }
+    .event-card { position: relative; border: 1px solid var(--rule); background: var(--surface); transition: border-color 200ms ease, box-shadow 200ms ease; }
+    .event-card::before { content: ""; position: absolute; left: -20px; top: 17px; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); border: 2px solid var(--paper); }
+    .event-card.role-user::before { background: var(--blue); }
+    .event-card.role-assistant::before { background: var(--green); }
+    .event-card.role-tool::before { background: var(--amber); }
+    .event-card.role-system::before { background: var(--red); }
+    .event-card.flash { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue-bg); }
+    .event-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 13px; background: var(--surface-alt); border-bottom: 1px solid var(--rule); font-size: 11.5px; }
+    .event-id { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
+    .tag { font-family: var(--font-mono); font-size: 10.5px; padding: 1px 6px; border: 1px solid var(--rule-strong); border-radius: 3px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .tag.user { color: var(--blue); background: var(--blue-bg); border-color: #c1cede; }
+    .tag.assistant { color: var(--green); background: var(--green-bg); border-color: #bdd0c4; }
+    .tag.tool { color: var(--amber); background: var(--amber-bg); border-color: #e3c7a4; }
+    .tag.system { color: var(--red); background: var(--red-bg); border-color: #e0b8b3; }
+    .event-time { margin-left: auto; font-family: var(--font-mono); color: var(--muted); font-size: 11px; }
+    .event-hash { font-family: var(--font-mono); color: var(--muted); font-size: 10.5px; }
+    .event-content { padding: 11px 13px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+    .event-meta { margin: 0 13px 11px; font-size: 11.5px; color: var(--muted); }
+    .event-meta pre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-alt); border: 1px solid var(--rule); overflow-x: auto; font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); }
+
+    .run-list { display: grid; gap: 8px; max-height: 660px; overflow-y: auto; padding: 10px; }
+    .run-item {
+      text-align: left;
+      border: 1px solid var(--rule);
+      background: var(--surface);
+      padding: 11px 13px;
+      display: grid;
+      gap: 6px;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+    .run-item:hover { border-color: var(--rule-strong); background: var(--surface-alt); }
+    .run-item.active { border-color: var(--ink); background: var(--surface-alt); box-shadow: inset 3px 0 0 var(--ink); }
+    .run-item-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .run-id { font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
+    .run-sub { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+    .stage-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .stage-box { border: 1px solid var(--rule); background: var(--surface-alt); padding: 10px 12px; font-size: 12px; }
+    .stage-box h4 { margin: 0 0 5px; font-size: 12px; display: flex; justify-content: space-between; }
+    .stage-box h4 .stage-name { text-transform: capitalize; }
+    .stage-box h4 span { font-family: var(--font-mono); font-weight: 400; color: var(--muted); font-size: 10.5px; }
+    .stage-box p { margin: 2px 0; color: var(--ink-soft); font-family: var(--font-mono); font-size: 11px; }
+
+    .diff-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .diff-stats { display: flex; gap: 10px; font-family: var(--font-mono); font-size: 11.5px; }
+    .diff-stats .add { color: var(--green); }
+    .diff-stats .del { color: var(--red); }
+    .diff-toggle { display: inline-flex; border: 1px solid var(--rule-strong); }
+    .diff-toggle button { border: 0; background: var(--surface); padding: 4px 10px; font-size: 11.5px; color: var(--ink-soft); }
+    .diff-toggle button + button { border-left: 1px solid var(--rule-strong); }
+    .diff-toggle button.active { background: var(--ink); color: var(--paper); }
+
+    .diff-view { border: 1px solid var(--rule); overflow-x: auto; max-height: 460px; overflow-y: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; }
+    .diff-row { display: grid; grid-template-columns: 44px 44px 20px minmax(0, 1fr); min-width: 480px; }
+    .diff-row .gutter { padding: 1px 6px; text-align: right; color: var(--muted); background: var(--surface-alt); border-right: 1px solid var(--rule); user-select: none; font-size: 10.5px; }
+    .diff-row .sign { text-align: center; user-select: none; color: var(--muted); }
+    .diff-row .code { padding: 1px 10px 1px 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .diff-row.add { background: var(--green-bg); }
+    .diff-row.add .sign { color: var(--green); font-weight: 700; }
+    .diff-row.del { background: var(--red-bg); }
+    .diff-row.del .sign { color: var(--red); font-weight: 700; }
+    .diff-fold { padding: 4px 12px; background: var(--paper-deep); color: var(--muted); font-size: 11px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); cursor: pointer; width: 100%; text-align: left; border-left: 0; border-right: 0; }
+    .diff-fold:hover { color: var(--ink); background: #e2dacb; }
+
+    .side-by-side { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .side-by-side pre { margin: 0; padding: 12px; border: 1px solid var(--rule); background: var(--surface-alt); font-family: var(--font-mono); font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 460px; overflow-y: auto; }
+
+    .empty-state { padding: 28px 20px; text-align: center; color: var(--muted); font-size: 13px; }
+    .empty-state strong { display: block; font-family: var(--font-serif); font-size: 18px; color: var(--ink-soft); margin-bottom: 4px; font-weight: 500; }
+
+    .footer { border-top: 1px solid var(--rule-strong); padding: 18px 0 28px; color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .hidden { display: none !important; }
+
+    @media (max-width: 1080px) {
+      .strata-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .split, .split.wiki-layout, .split.runs-layout { grid-template-columns: 1fr; }
+      .graph-svg { height: 420px; }
+    }
+    @media (max-width: 640px) {
+      .shell { padding: 0 16px; }
+      .masthead { padding-top: 20px; }
+      .strata-grid { grid-template-columns: 1fr; }
+      .stage-grid { grid-template-columns: 1fr; }
+      .side-by-side { grid-template-columns: 1fr; }
+      .topnav-status { display: none; }
+      .section-head h2 { font-size: 21px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">M</div>
+        <div>
+          <h1>Memory Observatory</h1>
+          <p>Four-layer agent memory &amp; offline dreaming ledger</p>
+        </div>
+      </div>
+      <div class="masthead-meta">
+        <span class="pill info">Read-only</span>
+        <span class="store-path" id="store-path">Loading store…</span>
+        <button class="btn ghost" id="refresh-btn" type="button">Refresh</button>
+      </div>
+    </header>
+  </div>
+
+  <nav class="topnav" aria-label="Dashboard sections">
+    <div class="shell topnav-inner">
+      <a href="#strata"><span class="num">01</span>Strata</a>
+      <a href="#context"><span class="num">02</span>Context Budget</a>
+      <a href="#wiki"><span class="num">03</span>Wiki Graph</a>
+      <a href="#transcripts"><span class="num">04</span>Transcripts</a>
+      <a href="#dreams"><span class="num">05</span>Dream Runs</a>
+      <span class="topnav-status" id="load-status" role="status">Connecting…</span>
+    </div>
+  </nav>
+
+  <div class="shell">
+    <div class="banner-stack" id="health-banners" aria-live="polite"></div>
+
+    <main>
+      <section class="section" id="strata" aria-labelledby="strata-heading">
+        <div class="section-head">
+          <div class="section-title">
+            <span class="section-index">01</span>
+            <h2 id="strata-heading">Four-Layer Memory Strata</h2>
+          </div>
+          <span class="section-sub">From raw tamper-evident logs to bounded injected context</span>
+        </div>
+        <div class="strata-grid" id="overview-cards"></div>
+      </section>
+
+      <section class="section" id="context" aria-labelledby="context-heading">
+        <div class="section-head">
+          <div class="section-title">
+            <span class="section-index">02</span>
+            <h2 id="context-heading">Injected Context &amp; Budget</h2>
+          </div>
+          <span class="section-sub">Hard limits — never silently truncated</span>
+        </div>
+        <div class="split">
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Budget Utilization</h3>
+              <span class="pill ok" id="budget-pill">Within budget</span>
+            </div>
+            <div class="panel-body">
+              <div class="meter-group">
+                <div>
+                  <div class="meter-label">
+                    <strong>Line budget</strong>
+                    <span class="mono" id="lines-readout">0 / 200</span>
+                  </div>
+                  <div class="meter-track">
+                    <div class="meter-fill" id="lines-fill"></div>
+                    <div class="meter-threshold"></div>
+                  </div>
+                  <div class="meter-scale"><span>0</span><span>80% warn</span><span id="lines-max">200 lines</span></div>
+                </div>
+                <div>
+                  <div class="meter-label">
+                    <strong>UTF-8 byte budget</strong>
+                    <span class="mono" id="bytes-readout">0 / 25,600</span>
+                  </div>
+                  <div class="meter-track">
+                    <div class="meter-fill" id="bytes-fill"></div>
+                    <div class="meter-threshold"></div>
+                  </div>
+                  <div class="meter-scale"><span>0</span><span>80% warn</span><span id="bytes-max">25,600 bytes</span></div>
+                </div>
+              </div>
+              <ul class="fact-list" id="context-facts"></ul>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h3>MEMORY.md</h3>
+              <span class="section-sub">Click [[wiki-links]] to inspect topic pages</span>
+            </div>
+            <div class="panel-body">
+              <div class="markdown-view" id="memory-viewer"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="wiki" aria-labelledby="wiki-heading">
+        <div class="section-head">
+          <div class="section-title">
+            <span class="section-index">03</span>
+            <h2 id="wiki-heading">Wiki Representation Graph</h2>
+          </div>
+          <span class="section-sub">Linked topic pages with transcript provenance &amp; Borges bloat guard</span>
+        </div>
+        <div class="split wiki-layout">
+          <div class="panel graph-wrap">
+            <div class="panel-head">
+              <h3>Link Topology</h3>
+              <div class="graph-controls">
+                <button class="btn ghost small" id="graph-reheat" type="button">Reheat</button>
+                <button class="btn ghost small" id="graph-zoom-out" type="button" aria-label="Zoom out">−</button>
+                <button class="btn ghost small" id="graph-zoom-reset" type="button">Fit view</button>
+                <button class="btn ghost small" id="graph-zoom-in" type="button" aria-label="Zoom in">+</button>
+              </div>
+            </div>
+            <svg class="graph-svg" id="wiki-graph" viewBox="0 0 680 470" role="img" aria-label="Interactive wiki link graph"></svg>
+            <div class="graph-legend">
+              <span class="legend-item"><span class="legend-dot"></span>Topic page (click to read, drag to move)</span>
+              <span class="legend-item"><span class="legend-dot hollow"></span>Dangling target</span>
+              <span class="legend-item"><span class="legend-line"></span>[[wiki-link]]</span>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Topic Reader</h3>
+              <span class="section-sub" id="wiki-reader-count"></span>
+            </div>
+            <div class="panel-body" id="wiki-reader"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="transcripts" aria-labelledby="transcripts-heading">
+        <div class="section-head">
+          <div class="section-title">
+            <span class="section-index">04</span>
+            <h2 id="transcripts-heading">Transcript Timeline</h2>
+          </div>
+          <span class="section-sub">Append-only JSONL with SHA-256 hash-chain verification</span>
+        </div>
+        <div class="session-tabs" id="session-tabs" role="tablist" aria-label="Transcript sessions"></div>
+        <div class="timeline" id="transcript-timeline"></div>
+      </section>
+
+      <section class="section" id="dreams" aria-labelledby="dreams-heading">
+        <div class="section-head">
+          <div class="section-title">
+            <span class="section-index">05</span>
+            <h2 id="dreams-heading">Offline Dream Runs</h2>
+          </div>
+          <span class="section-sub">Audit → Consolidate → Curate · Line-level MEMORY.md diff</span>
+        </div>
+        <div class="split runs-layout">
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Run History</h3>
+              <span class="section-sub" id="runs-count"></span>
+            </div>
+            <div class="run-list" id="dream-run-list"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h3 id="dream-detail-title">Run Report</h3>
+              <span class="section-sub" id="dream-detail-meta"></span>
+            </div>
+            <div class="panel-body" id="dream-run-detail"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>Mem Observatory · Local read-only inspection · Zero external requests</span>
+      <span>All stored content is rendered as plain text via DOM APIs.</span>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      const LINK_RE = /(\[\[[^\[\]|\r\n]+(?:\|[^\[\]\r\n]*)?\]\])/g;
+      const LINK_PARSE_RE = /^\[\[([^\[\]|\r\n]+)(?:\|([^\[\]\r\n]*))?\]\]$/;
+
+      const state = {
+        overview: null,
+        transcripts: null,
+        notes: null,
+        wiki: null,
+        runs: null,
+        selectedSession: null,
+        selectedSlug: null,
+        selectedRunId: null,
+        diffMode: "diff",
+      };
+
+      function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+      }
+
+      function svgEl(tag, attrs) {
+        const node = document.createElementNS(SVG_NS, tag);
+        if (attrs) {
+          for (const [key, value] of Object.entries(attrs)) {
+            node.setAttribute(key, String(value));
+          }
+        }
+        return node;
+      }
+
+      function fmtInt(value) {
+        return Number(value || 0).toLocaleString("en-US");
+      }
+
+      function fmtTime(iso) {
+        if (!iso) return "—";
+        const date = new Date(iso);
+        if (Number.isNaN(date.getTime())) return String(iso);
+        return date.toLocaleString("en-US", {
+          month: "short",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        });
+      }
+
+      function splitLines(text) {
+        if (!text) return [];
+        const normalized = String(text);
+        return normalized.endsWith("\n") ? normalized.slice(0, -1).split("\n") : normalized.split("\n");
+      }
+
+      function knownSlugs() {
+        return new Set((state.wiki?.pages || []).map((page) => page.slug));
+      }
+
+      function danglingTargets() {
+        return new Set((state.wiki?.dangling_links || []).map((item) => item.target));
+      }
+
+      function appendInline(container, text) {
+        const slugs = knownSlugs();
+        const parts = String(text).split(LINK_RE);
+        for (const part of parts) {
+          if (!part) continue;
+          const match = part.match(LINK_PARSE_RE);
+          if (!match) {
+            container.appendChild(document.createTextNode(part));
+            continue;
+          }
+          const target = match[1].trim();
+          const label = match[2] !== undefined ? match[2] : target;
+          const button = el("button", "wiki-link", label);
+          button.type = "button";
+          button.title = slugs.has(target) ? `Open wiki page: ${target}` : `Missing wiki page: ${target}`;
+          if (!slugs.has(target)) button.classList.add("dangling");
+          button.addEventListener("click", () => {
+            selectWikiPage(target);
+            document.getElementById("wiki").scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+          container.appendChild(button);
+        }
+      }
+
+      function renderMarkdown(container, text) {
+        container.replaceChildren();
+        const lines = splitLines(text);
+        if (!lines.length) {
+          container.appendChild(el("div", "reader-empty", "Empty document."));
+          return;
+        }
+        lines.forEach((rawLine, index) => {
+          const row = el("div", "md-line");
+          row.appendChild(el("span", "ln", index + 1));
+          let lineClass = "";
+          let content = rawLine;
+          if (rawLine.startsWith("### ")) {
+            lineClass = "md-h3";
+            content = rawLine.slice(4);
+          } else if (rawLine.startsWith("## ")) {
+            lineClass = "md-h2";
+            content = rawLine.slice(3);
+          } else if (rawLine.startsWith("# ")) {
+            lineClass = "md-h1";
+            content = rawLine.slice(2);
+          } else if (rawLine.startsWith("- ") || rawLine.startsWith("* ")) {
+            lineClass = "md-bullet";
+            content = rawLine.slice(2);
+          }
+          const cell = el("div", lineClass);
+          appendInline(cell, content);
+          row.appendChild(cell);
+          container.appendChild(row);
+        });
+      }
+
+      function renderBanners() {
+        const host = document.getElementById("health-banners");
+        host.replaceChildren();
+        const overview = state.overview;
+        if (!overview) return;
+
+        if (!overview.memory.within_budget) {
+          const banner = el("div", "banner err");
+          banner.appendChild(el("strong", "", "MEMORY.md over budget."));
+          banner.appendChild(
+            el(
+              "span",
+              "",
+              `Current size is ${fmtInt(overview.memory.lines)} lines / ${fmtInt(overview.memory.bytes)} bytes ` +
+                `(limit ${fmtInt(overview.memory.max_context_lines)} lines / ${fmtInt(overview.memory.max_context_bytes)} bytes). ` +
+                "Strict session_start will withhold this context until 'mem dream' curates it."
+            )
+          );
+          host.appendChild(banner);
+        }
+
+        if (overview.borges_warning) {
+          const bloat = overview.bloat_check;
+          const banner = el("div", "banner warn");
+          banner.appendChild(el("strong", "", "Borges map warning."));
+          banner.appendChild(
+            el(
+              "span",
+              "",
+              `Wiki abstraction is ${fmtInt(bloat.wiki_chars)} chars vs ${fmtInt(bloat.source_chars)} source chars ` +
+                `(ratio ${Number(bloat.ratio).toFixed(3)} > ${Number(overview.borges_ratio_warn).toFixed(3)} threshold). ` +
+                "Abstractions should stay smaller than the raw material they summarize."
+            )
+          );
+          host.appendChild(banner);
+        }
+
+        const linkIssues = [];
+        if (overview.broken_links.length) {
+          linkIssues.push(`MEMORY.md broken links: ${overview.broken_links.join(", ")}`);
+        }
+        if (overview.dangling_links.length) {
+          linkIssues.push(`${overview.dangling_links.length} dangling wiki link(s)`);
+        }
+        if (linkIssues.length) {
+          const banner = el("div", "banner warn");
+          banner.appendChild(el("strong", "", "Unresolved links."));
+          banner.appendChild(el("span", "", linkIssues.join(" · ")));
+          host.appendChild(banner);
+        }
+      }
+
+      function makeCard(layerClass, indexLabel, title) {
+        const card = el("article", `card ${layerClass}`);
+        const top = el("div", "card-top");
+        top.appendChild(el("span", "card-kicker", indexLabel));
+        card.appendChild(top);
+        card.appendChild(el("h3", "", title));
+        return { card, top };
+      }
+
+      function addKv(container, label, value) {
+        const row = el("div", "kv");
+        row.appendChild(el("span", "", label));
+        row.appendChild(el("span", "", value));
+        container.appendChild(row);
+      }
+
+      function renderOverview() {
+        const overview = state.overview;
+        if (!overview) return;
+        document.getElementById("store-path").textContent = overview.mem_dir;
+        document.getElementById("store-path").title = overview.root;
+        const host = document.getElementById("overview-cards");
+        host.replaceChildren();
+
+        const t = makeCard("layer-1", "Layer 01 · Ground Truth", "Transcripts");
+        const tStat = el("div", "card-stat");
+        tStat.appendChild(el("span", "big", fmtInt(overview.counts.transcripts)));
+        tStat.appendChild(el("span", "unit", "events"));
+        t.card.appendChild(tStat);
+        const tFoot = el("div", "card-foot");
+        addKv(tFoot, "Sessions", fmtInt(overview.counts.sessions));
+        addKv(tFoot, "Characters", fmtInt(overview.transcripts.total_chars));
+        addKv(tFoot, "Est. tokens", `~${fmtInt(overview.transcripts.estimated_tokens)}`);
+        t.card.appendChild(tFoot);
+        host.appendChild(t.card);
+
+        const n = makeCard("layer-2", "Layer 02 · Salient Notes", "Memory Notes");
+        const nStat = el("div", "card-stat");
+        nStat.appendChild(el("span", "big", fmtInt(overview.counts.notes)));
+        nStat.appendChild(el("span", "unit", "notes"));
+        n.card.appendChild(nStat);
+        const byStatus = overview.notes_by_status;
+        const bar = el("div", "status-bar");
+        const totalNotes = Math.max(1, overview.counts.notes);
+        for (const key of ["verified", "unverified", "stale"]) {
+          const seg = el("span", `seg-${key}`);
+          seg.style.width = `${((byStatus[key] || 0) / totalNotes) * 100}%`;
+          seg.title = `${key}: ${byStatus[key] || 0}`;
+          bar.appendChild(seg);
+        }
+        n.card.appendChild(bar);
+        const nFoot = el("div", "card-foot");
+        addKv(nFoot, "Verified", fmtInt(byStatus.verified));
+        addKv(nFoot, "Unverified", fmtInt(byStatus.unverified));
+        addKv(nFoot, "Stale / archived", fmtInt(byStatus.stale));
+        n.card.appendChild(nFoot);
+        host.appendChild(n.card);
+
+        const w = makeCard("layer-3", "Layer 03 · Linked Map", "Wiki");
+        const wStat = el("div", "card-stat");
+        wStat.appendChild(el("span", "big", fmtInt(overview.counts.wiki)));
+        wStat.appendChild(el("span", "unit", "topic pages"));
+        w.card.appendChild(wStat);
+        const wFoot = el("div", "card-foot");
+        const edgeCount = state.wiki ? state.wiki.graph.edges.length : 0;
+        addKv(wFoot, "Directed links", fmtInt(edgeCount));
+        addKv(wFoot, "Dangling links", fmtInt(overview.dangling_links.length));
+        const ratio = Number(overview.bloat_check.ratio || 0);
+        addKv(wFoot, "Borges ratio", `${ratio.toFixed(3)}${overview.borges_warning ? " (warn)" : ""}`);
+        w.card.appendChild(wFoot);
+        host.appendChild(w.card);
+
+        const c = makeCard("layer-4", "Layer 04 · Session Start", "Injected Context");
+        const cStat = el("div", "card-stat");
+        cStat.appendChild(el("span", "big", fmtInt(overview.memory.lines)));
+        cStat.appendChild(el("span", "unit", `/ ${fmtInt(overview.memory.max_context_lines)} lines`));
+        c.card.appendChild(cStat);
+        const pill = el(
+          "span",
+          `pill ${overview.memory.within_budget ? "ok" : "err"}`,
+          overview.memory.within_budget ? "Within budget" : "Over budget"
+        );
+        c.top.appendChild(pill);
+        const cFoot = el("div", "card-foot");
+        addKv(cFoot, "UTF-8 bytes", `${fmtInt(overview.memory.bytes)} / ${fmtInt(overview.memory.max_context_bytes)}`);
+        addKv(cFoot, "Est. tokens", `~${fmtInt(overview.memory.estimated_tokens)}`);
+        addKv(cFoot, "Dream runs", fmtInt(overview.counts.runs));
+        c.card.appendChild(cFoot);
+        host.appendChild(c.card);
+      }
+
+      function updateMeter(fillId, value, max) {
+        const fill = document.getElementById(fillId);
+        const ratio = max > 0 ? value / max : 0;
+        fill.style.width = `${Math.min(100, ratio * 100)}%`;
+        fill.classList.toggle("warn", ratio > 0.8 && ratio <= 1);
+        fill.classList.toggle("err", ratio > 1);
+      }
+
+      function renderContext() {
+        const overview = state.overview;
+        if (!overview) return;
+        const mem = overview.memory;
+        document.getElementById("lines-readout").textContent = `${fmtInt(mem.lines)} / ${fmtInt(mem.max_context_lines)} (${Math.round((mem.lines / mem.max_context_lines) * 100)}%)`;
+        document.getElementById("bytes-readout").textContent = `${fmtInt(mem.bytes)} / ${fmtInt(mem.max_context_bytes)} (${Math.round((mem.bytes / mem.max_context_bytes) * 100)}%)`;
+        document.getElementById("lines-max").textContent = `${fmtInt(mem.max_context_lines)} lines`;
+        document.getElementById("bytes-max").textContent = `${fmtInt(mem.max_context_bytes)} bytes`;
+        updateMeter("lines-fill", mem.lines, mem.max_context_lines);
+        updateMeter("bytes-fill", mem.bytes, mem.max_context_bytes);
+
+        const pill = document.getElementById("budget-pill");
+        pill.className = `pill ${mem.within_budget ? "ok" : "err"}`;
+        pill.textContent = mem.within_budget ? "Within budget" : "Over budget";
+
+        const facts = document.getElementById("context-facts");
+        facts.replaceChildren();
+        const rows = [
+          ["Estimated tokens", `~${fmtInt(mem.estimated_tokens)}`],
+          ["Prompt profile", overview.prompt_profile],
+          ["Broken MEMORY.md links", overview.broken_links.length ? overview.broken_links.join(", ") : "none"],
+          ["Schema version", `v${overview.schema_version}`],
+        ];
+        for (const [label, value] of rows) {
+          const item = el("li");
+          item.appendChild(el("span", "", label));
+          item.appendChild(el("span", "", value));
+          facts.appendChild(item);
+        }
+        renderMarkdown(document.getElementById("memory-viewer"), overview.memory_md);
+      }
+
+      const graph = {
+        nodes: [],
+        edges: [],
+        nodeById: new Map(),
+        raf: 0,
+        alpha: 0,
+        scale: 1,
+        tx: 0,
+        ty: 0,
+        dragNode: null,
+        panStart: null,
+        hovered: null,
+        userMoved: false,
+      };
+
+      function applyGraphTransform() {
+        const viewport = document.getElementById("graph-viewport");
+        if (viewport) {
+          viewport.setAttribute("transform", `translate(${graph.tx} ${graph.ty}) scale(${graph.scale})`);
+        }
+      }
+
+      function fitGraphToView() {
+        if (!graph.nodes.length) return;
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (const node of graph.nodes) {
+          const halfLabel = Math.max(22, node.id.length * 3.1);
+          minX = Math.min(minX, node.x - halfLabel);
+          maxX = Math.max(maxX, node.x + halfLabel);
+          minY = Math.min(minY, node.y - 16);
+          maxY = Math.max(maxY, node.y + 28);
+        }
+        const pad = 30;
+        const w = Math.max(80, maxX - minX + pad * 2);
+        const h = Math.max(80, maxY - minY + pad * 2);
+        graph.scale = Math.max(0.25, Math.min(1.3, Math.min(680 / w, 470 / h)));
+        graph.tx = 340 - ((minX + maxX) / 2) * graph.scale;
+        graph.ty = 235 - ((minY + maxY) / 2) * graph.scale;
+        applyGraphTransform();
+      }
+
+      function graphNeighbors(slug) {
+        const neighbors = new Set([slug]);
+        for (const edge of graph.edges) {
+          if (edge.source === slug) neighbors.add(edge.target);
+          if (edge.target === slug) neighbors.add(edge.source);
+        }
+        return neighbors;
+      }
+
+      function updateGraphHighlight() {
+        const focus = graph.hovered || state.selectedSlug;
+        const neighbors = focus ? graphNeighbors(focus) : null;
+        for (const node of graph.nodes) {
+          const active = !neighbors || neighbors.has(node.id);
+          node.el.classList.toggle("dim", !active);
+          node.el.classList.toggle("selected", node.id === state.selectedSlug);
+        }
+        for (const edge of graph.edges) {
+          const connected = focus && (edge.source === focus || edge.target === focus);
+          edge.el.classList.toggle("highlight", Boolean(connected));
+          edge.el.classList.toggle("dim", Boolean(neighbors && !connected));
+        }
+      }
+
+      function tickGraph() {
+        const nodes = graph.nodes;
+        const width = 680;
+        const height = 470;
+        const centerX = width / 2;
+        const centerY = height / 2;
+        const repulsion = 5200;
+        const springLength = 105;
+        const springK = 0.018;
+
+        for (let i = 0; i < nodes.length; i++) {
+          const a = nodes[i];
+          for (let j = i + 1; j < nodes.length; j++) {
+            const b = nodes[j];
+            let dx = b.x - a.x;
+            let dy = b.y - a.y;
+            let distSq = dx * dx + dy * dy;
+            if (distSq < 1) {
+              dx = (Math.random() - 0.5) * 2;
+              dy = (Math.random() - 0.5) * 2;
+              distSq = dx * dx + dy * dy;
+            }
+            const dist = Math.sqrt(distSq);
+            const force = Math.min(8, repulsion / distSq) * graph.alpha;
+            const fx = (dx / dist) * force;
+            const fy = (dy / dist) * force;
+            a.vx -= fx;
+            a.vy -= fy;
+            b.vx += fx;
+            b.vy += fy;
+          }
+        }
+
+        for (const edge of graph.edges) {
+          const a = edge.sourceNode;
+          const b = edge.targetNode;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.max(1, Math.hypot(dx, dy));
+          const force = (dist - springLength) * springK * graph.alpha;
+          const fx = (dx / dist) * force;
+          const fy = (dy / dist) * force;
+          a.vx += fx;
+          a.vy += fy;
+          b.vx -= fx;
+          b.vy -= fy;
+        }
+
+        let maxSpeed = 0;
+        for (const node of nodes) {
+          node.vx += (centerX - node.x) * 0.004 * graph.alpha;
+          node.vy += (centerY - node.y) * 0.004 * graph.alpha;
+          if (graph.dragNode === node) {
+            node.vx = 0;
+            node.vy = 0;
+            continue;
+          }
+          node.vx *= 0.84;
+          node.vy *= 0.84;
+          node.x = Math.max(-600, Math.min(width + 600, node.x + node.vx));
+          node.y = Math.max(-500, Math.min(height + 500, node.y + node.vy));
+          maxSpeed = Math.max(maxSpeed, Math.abs(node.vx), Math.abs(node.vy));
+        }
+
+        if (!graph.dragNode) graph.alpha = Math.max(0.02, graph.alpha * 0.96);
+        renderGraphPositions();
+        if (maxSpeed > 0.04 || graph.dragNode) {
+          graph.raf = requestAnimationFrame(tickGraph);
+        } else {
+          graph.raf = 0;
+          if (!graph.userMoved) fitGraphToView();
+        }
+      }
+
+      function startGraphSimulation(energy = 1) {
+        graph.alpha = Math.max(graph.alpha, energy);
+        if (!graph.raf) graph.raf = requestAnimationFrame(tickGraph);
+      }
+
+      function renderGraphPositions() {
+        for (const edge of graph.edges) {
+          edge.el.setAttribute("x1", edge.sourceNode.x);
+          edge.el.setAttribute("y1", edge.sourceNode.y);
+          edge.el.setAttribute("x2", edge.targetNode.x);
+          edge.el.setAttribute("y2", edge.targetNode.y);
+        }
+        for (const node of graph.nodes) {
+          node.el.setAttribute("transform", `translate(${node.x} ${node.y})`);
+        }
+      }
+
+      function svgPoint(event) {
+        const svg = document.getElementById("wiki-graph");
+        const rect = svg.getBoundingClientRect();
+        const x = ((event.clientX - rect.left) / rect.width) * 680;
+        const y = ((event.clientY - rect.top) / rect.height) * 470;
+        return { x: (x - graph.tx) / graph.scale, y: (y - graph.ty) / graph.scale };
+      }
+
+      function renderGraph() {
+        const svg = document.getElementById("wiki-graph");
+        svg.replaceChildren();
+        if (graph.raf) cancelAnimationFrame(graph.raf);
+        graph.raf = 0;
+        graph.nodes = [];
+        graph.edges = [];
+        graph.nodeById = new Map();
+
+        const wikiData = state.wiki;
+        if (!wikiData) return;
+        const rawNodes = wikiData.graph.nodes;
+        const existing = new Set(rawNodes.map((node) => node.slug));
+        const combined = rawNodes.map((node) => ({
+          id: node.slug,
+          title: node.title,
+          dangling: false,
+        }));
+        for (const item of wikiData.dangling_links) {
+          if (!existing.has(item.target)) {
+            existing.add(item.target);
+            combined.push({ id: item.target, title: item.target, dangling: true });
+          }
+        }
+
+        const degree = new Map();
+        for (const edge of wikiData.graph.edges) {
+          degree.set(edge.source, (degree.get(edge.source) || 0) + 1);
+          degree.set(edge.target, (degree.get(edge.target) || 0) + 1);
+        }
+
+        const defs = svgEl("defs");
+        const marker = svgEl("marker", {
+          id: "arrowhead",
+          viewBox: "0 0 10 10",
+          refX: "9",
+          refY: "5",
+          markerWidth: "6",
+          markerHeight: "6",
+          orient: "auto-start-reverse",
+        });
+        marker.appendChild(svgEl("path", { d: "M 0 1 L 9 5 L 0 9 z", fill: "#a99e8b" }));
+        defs.appendChild(marker);
+        svg.appendChild(defs);
+
+        const viewport = svgEl("g", { id: "graph-viewport" });
+        const edgeLayer = svgEl("g");
+        const nodeLayer = svgEl("g");
+        viewport.appendChild(edgeLayer);
+        viewport.appendChild(nodeLayer);
+        svg.appendChild(viewport);
+
+        if (!combined.length) {
+          const empty = svgEl("text", { x: 340, y: 235, "text-anchor": "middle", fill: "#7a7366", "font-size": 13 });
+          empty.textContent = "No wiki pages yet — run 'mem dream' to consolidate notes.";
+          svg.appendChild(empty);
+          return;
+        }
+
+        const radius = Math.max(180, combined.length * 8.5);
+        combined.forEach((item, index) => {
+          const angle = (index / combined.length) * Math.PI * 2 - Math.PI / 2;
+          const jitter = ((index * 37) % 19) - 9;
+          const node = {
+            id: item.id,
+            title: item.title,
+            dangling: item.dangling,
+            degree: degree.get(item.id) || 0,
+            x: 340 + Math.cos(angle) * (radius + jitter),
+            y: 235 + Math.sin(angle) * (radius * 0.78 + jitter),
+            vx: 0,
+            vy: 0,
+            el: null,
+          };
+          const group = svgEl("g", { class: `graph-node${item.dangling ? " dangling" : ""}` });
+          const circle = svgEl("circle", { r: item.dangling ? 7 : 8 + Math.min(6, node.degree * 1.5) });
+          const label = svgEl("text", { y: item.dangling ? 21 : 23 + Math.min(6, node.degree * 1.5) });
+          label.textContent = item.id;
+          group.appendChild(circle);
+          group.appendChild(label);
+          group.addEventListener("pointerdown", (event) => {
+            event.stopPropagation();
+            group.setPointerCapture(event.pointerId);
+            graph.dragNode = node;
+            const pt = svgPoint(event);
+            node.x = pt.x;
+            node.y = pt.y;
+            startGraphSimulation(0.4);
+          });
+          group.addEventListener("pointermove", (event) => {
+            if (graph.dragNode !== node) return;
+            graph.userMoved = true;
+            const pt = svgPoint(event);
+            node.x = pt.x;
+            node.y = pt.y;
+            renderGraphPositions();
+          });
+          group.addEventListener("pointerup", (event) => {
+            if (graph.dragNode === node) {
+              graph.dragNode = null;
+              group.releasePointerCapture(event.pointerId);
+              selectWikiPage(node.id);
+            }
+          });
+          group.addEventListener("mouseenter", () => {
+            graph.hovered = node.id;
+            updateGraphHighlight();
+          });
+          group.addEventListener("mouseleave", () => {
+            graph.hovered = null;
+            updateGraphHighlight();
+          });
+          node.el = group;
+          nodeLayer.appendChild(group);
+          graph.nodes.push(node);
+          graph.nodeById.set(node.id, node);
+        });
+
+        for (const rawEdge of wikiData.graph.edges) {
+          const sourceNode = graph.nodeById.get(rawEdge.source);
+          const targetNode = graph.nodeById.get(rawEdge.target);
+          if (!sourceNode || !targetNode) continue;
+          const line = svgEl("line", { class: "graph-edge", "marker-end": "url(#arrowhead)" });
+          edgeLayer.appendChild(line);
+          graph.edges.push({ source: rawEdge.source, target: rawEdge.target, sourceNode, targetNode, el: line });
+        }
+
+        graph.scale = 1;
+        graph.tx = 0;
+        graph.ty = 0;
+        graph.userMoved = false;
+        applyGraphTransform();
+        renderGraphPositions();
+        updateGraphHighlight();
+        startGraphSimulation(1);
+      }
+
+      function selectWikiPage(slug) {
+        state.selectedSlug = slug;
+        updateGraphHighlight();
+        renderWikiReader();
+      }
+
+      function renderWikiReader() {
+        const host = document.getElementById("wiki-reader");
+        host.replaceChildren();
+        const pages = state.wiki?.pages || [];
+        document.getElementById("wiki-reader-count").textContent = `${pages.length} page(s)`;
+
+        if (!pages.length && !(state.wiki?.dangling_links || []).length) {
+          host.appendChild(el("div", "reader-empty", "No wiki pages have been consolidated yet."));
+          return;
+        }
+
+        if (!state.selectedSlug) {
+          const top = [...pages].sort((a, b) => a.slug.localeCompare(b.slug))[0];
+          if (top) {
+            state.selectedSlug = top.slug;
+            updateGraphHighlight();
+          } else {
+            state.selectedSlug = state.wiki.dangling_links[0].target;
+          }
+        }
+
+        const slug = state.selectedSlug;
+        const page = pages.find((item) => item.slug === slug);
+        if (!page) {
+          host.appendChild(el("h3", "reader-title", slug));
+          const pill = el("span", "pill err", "Missing target");
+          host.appendChild(pill);
+          const sources = (state.wiki?.dangling_links || [])
+            .filter((item) => item.target === slug)
+            .map((item) => item.source);
+          const p = el("p", "reader-empty", "This [[slug]] is referenced but has no wiki page yet.");
+          host.appendChild(p);
+          host.appendChild(el("div", "prov-label", "Referenced by"));
+          const row = el("div", "chip-row");
+          for (const source of sources) {
+            const chip = el("button", "chip", source);
+            chip.type = "button";
+            chip.addEventListener("click", () => selectWikiPage(source));
+            row.appendChild(chip);
+          }
+          host.appendChild(row);
+          return;
+        }
+
+        host.appendChild(el("h3", "reader-title", page.title));
+        const meta = el("div", "reader-meta");
+        meta.appendChild(el("span", "", `[[${page.slug}]]`));
+        meta.appendChild(el("span", "", `Updated ${fmtTime(page.updated_at)}`));
+        host.appendChild(meta);
+
+        const body = el("div", "markdown-view reader-body");
+        renderMarkdown(body, page.body);
+        host.appendChild(body);
+
+        const prov = el("div", "provenance");
+        prov.appendChild(el("div", "prov-label", "Provenance & Citations"));
+        const notesRow = el("div", "chip-row");
+        if (page.source_notes.length) {
+          for (const noteId of page.source_notes) notesRow.appendChild(el("span", "chip", noteId));
+        } else {
+          notesRow.appendChild(el("span", "reader-empty", "No source notes recorded."));
+        }
+        prov.appendChild(notesRow);
+
+        const eventsRow = el("div", "chip-row");
+        if (page.source_events.length) {
+          for (const ref of page.source_events) {
+            const chip = el("button", "chip", ref);
+            chip.type = "button";
+            chip.title = "Jump to transcript event";
+            chip.addEventListener("click", () => jumpToEvent(ref));
+            eventsRow.appendChild(chip);
+          }
+        } else {
+          eventsRow.appendChild(el("span", "reader-empty", "No source events recorded."));
+        }
+        prov.appendChild(eventsRow);
+        host.appendChild(prov);
+      }
+
+      function renderTranscripts() {
+        const tabs = document.getElementById("session-tabs");
+        tabs.replaceChildren();
+        const sessions = state.transcripts?.sessions || [];
+        if (!sessions.length) {
+          tabs.appendChild(el("span", "reader-empty", "No transcript sessions recorded yet."));
+          document.getElementById("transcript-timeline").replaceChildren();
+          return;
+        }
+        if (!sessions.some((item) => item.session_id === state.selectedSession)) {
+          state.selectedSession = sessions[0].session_id;
+        }
+        for (const session of sessions) {
+          const tab = el("button", "session-tab");
+          tab.type = "button";
+          tab.setAttribute("role", "tab");
+          const active = session.session_id === state.selectedSession;
+          tab.setAttribute("aria-selected", String(active));
+          if (active) tab.classList.add("active");
+          tab.appendChild(el("span", `chain-dot${session.chain_valid ? "" : " bad"}`));
+          tab.appendChild(el("span", "", session.session_id));
+          tab.appendChild(el("span", "", `(${session.event_count})`));
+          tab.title = session.chain_valid ? "SHA-256 hash chain verified" : "Hash chain INVALID";
+          tab.addEventListener("click", () => {
+            state.selectedSession = session.session_id;
+            renderTranscripts();
+          });
+          tabs.appendChild(tab);
+        }
+        renderTimeline();
+      }
+
+      function renderTimeline() {
+        const host = document.getElementById("transcript-timeline");
+        host.replaceChildren();
+        const session = (state.transcripts?.sessions || []).find(
+          (item) => item.session_id === state.selectedSession
+        );
+        if (!session) return;
+        for (const event of session.events) {
+          const card = el("article", `event-card role-${event.role}`);
+          card.id = `event-${session.session_id}-${event.id}`;
+          const head = el("div", "event-head");
+          head.appendChild(el("span", "event-id", event.id));
+          head.appendChild(el("span", `tag ${event.role}`, event.role));
+          head.appendChild(el("span", "tag", event.kind));
+          head.appendChild(el("span", "event-hash", `#${event.hash.slice(0, 10)}`));
+          head.appendChild(el("span", "event-time", fmtTime(event.timestamp)));
+          card.appendChild(head);
+          card.appendChild(el("div", "event-content", event.content));
+          if (event.metadata && Object.keys(event.metadata).length) {
+            const details = el("details", "event-meta");
+            details.appendChild(el("summary", "", "Event metadata"));
+            details.appendChild(el("pre", "", JSON.stringify(event.metadata, null, 2)));
+            card.appendChild(details);
+          }
+          host.appendChild(card);
+        }
+      }
+
+      function jumpToEvent(ref) {
+        const sep = ref.lastIndexOf(":");
+        if (sep < 0) return;
+        const sessionId = ref.slice(0, sep);
+        const eventId = ref.slice(sep + 1);
+        state.selectedSession = sessionId;
+        renderTranscripts();
+        const target = document.getElementById(`event-${sessionId}-${eventId}`);
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          target.classList.add("flash");
+          window.setTimeout(() => target.classList.remove("flash"), 2200);
+        }
+        document.getElementById("transcripts").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+
+      function computeLineDiff(beforeText, afterText) {
+        const a = splitLines(beforeText);
+        const b = splitLines(afterText);
+        const n = a.length;
+        const m = b.length;
+        const ops = [];
+
+        if (n * m > 250000) {
+          let prefix = 0;
+          while (prefix < n && prefix < m && a[prefix] === b[prefix]) prefix++;
+          let suffix = 0;
+          while (
+            suffix < n - prefix &&
+            suffix < m - prefix &&
+            a[n - 1 - suffix] === b[m - 1 - suffix]
+          ) {
+            suffix++;
+          }
+          for (let i = 0; i < prefix; i++) ops.push({ type: "equal", text: a[i] });
+          for (let i = prefix; i < n - suffix; i++) ops.push({ type: "del", text: a[i] });
+          for (let j = prefix; j < m - suffix; j++) ops.push({ type: "add", text: b[j] });
+          for (let i = n - suffix; i < n; i++) ops.push({ type: "equal", text: a[i] });
+        } else {
+          const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+          for (let i = n - 1; i >= 0; i--) {
+            for (let j = m - 1; j >= 0; j--) {
+              dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+            }
+          }
+          let i = 0;
+          let j = 0;
+          while (i < n && j < m) {
+            if (a[i] === b[j]) {
+              ops.push({ type: "equal", text: a[i] });
+              i++;
+              j++;
+            } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+              ops.push({ type: "del", text: a[i] });
+              i++;
+            } else {
+              ops.push({ type: "add", text: b[j] });
+              j++;
+            }
+          }
+          while (i < n) ops.push({ type: "del", text: a[i++] });
+          while (j < m) ops.push({ type: "add", text: b[j++] });
+        }
+
+        let beforeNo = 0;
+        let afterNo = 0;
+        for (const op of ops) {
+          if (op.type !== "add") beforeNo++;
+          if (op.type !== "del") afterNo++;
+          op.beforeNo = op.type === "add" ? "" : beforeNo;
+          op.afterNo = op.type === "del" ? "" : afterNo;
+        }
+        return ops;
+      }
+
+      function renderDiffRows(container, ops, startIndex) {
+        for (let k = startIndex; k < ops.length; k++) {
+          const op = ops[k];
+          const row = el("div", `diff-row ${op.type === "equal" ? "" : op.type}`);
+          row.appendChild(el("span", "gutter", op.beforeNo));
+          row.appendChild(el("span", "gutter", op.afterNo));
+          row.appendChild(el("span", "sign", op.type === "add" ? "+" : op.type === "del" ? "−" : " "));
+          row.appendChild(el("span", "code", op.text || " "));
+          container.appendChild(row);
+        }
+      }
+
+      function renderUnifiedDiff(container, ops) {
+        container.replaceChildren();
+        const context = 2;
+        const keep = new Set();
+        ops.forEach((op, index) => {
+          if (op.type !== "equal") {
+            for (let k = Math.max(0, index - context); k <= Math.min(ops.length - 1, index + context); k++) {
+              keep.add(k);
+            }
+          }
+        });
+        let index = 0;
+        while (index < ops.length) {
+          if (keep.has(index) || ops.length <= 14) {
+            const op = ops[index];
+            const row = el("div", `diff-row ${op.type === "equal" ? "" : op.type}`);
+            row.appendChild(el("span", "gutter", op.beforeNo));
+            row.appendChild(el("span", "gutter", op.afterNo));
+            row.appendChild(el("span", "sign", op.type === "add" ? "+" : op.type === "del" ? "−" : " "));
+            row.appendChild(el("span", "code", op.text || " "));
+            container.appendChild(row);
+            index++;
+          } else {
+            let end = index;
+            while (end < ops.length && !keep.has(end) && ops.length > 14) end++;
+            const hidden = ops.slice(index, end);
+            const fold = el("button", "diff-fold", `⋯ ${hidden.length} unchanged line(s) — click to expand`);
+            fold.type = "button";
+            fold.addEventListener("click", () => {
+              const fragment = document.createDocumentFragment();
+              const temp = el("div");
+              renderDiffRows(temp, hidden, 0);
+              while (temp.firstChild) fragment.appendChild(temp.firstChild);
+              fold.replaceWith(fragment);
+            });
+            container.appendChild(fold);
+            index = end;
+          }
+        }
+      }
+
+      function renderDreamRuns() {
+        const list = document.getElementById("dream-run-list");
+        list.replaceChildren();
+        const runs = state.runs?.runs || [];
+        document.getElementById("runs-count").textContent = `${runs.length} run(s)`;
+        if (!runs.length) {
+          list.appendChild(el("div", "empty-state", "No dream runs recorded yet."));
+          document.getElementById("dream-run-detail").replaceChildren(
+            el("div", "empty-state", "Run 'mem dream' to audit notes, consolidate the wiki, and curate MEMORY.md.")
+          );
+          document.getElementById("dream-detail-title").textContent = "Run Report";
+          document.getElementById("dream-detail-meta").textContent = "";
+          return;
+        }
+        if (!runs.some((run) => run.run_id === state.selectedRunId)) {
+          state.selectedRunId = runs[0].run_id;
+        }
+        for (const run of runs) {
+          const item = el("button", `run-item${run.run_id === state.selectedRunId ? " active" : ""}`);
+          item.type = "button";
+          const top = el("div", "run-item-top");
+          top.appendChild(el("span", "run-id", run.run_id));
+          const statusClass = run.status === "completed" ? "ok" : run.status === "rolled_back" ? "warn" : "err";
+          top.appendChild(el("span", `pill ${statusClass}`, run.status.replace("_", " ")));
+          item.appendChild(top);
+          const sub = el("div", "run-sub");
+          sub.appendChild(el("span", "", fmtTime(run.finished_at || run.started_at)));
+          sub.appendChild(
+            el(
+              "span",
+              "",
+              `corrected ${run.counts.notes_corrected || 0} · wiki ${run.counts.wiki_pages || 0} · ${run.counts.memory_lines || 0} lines`
+            )
+          );
+          item.appendChild(sub);
+          item.addEventListener("click", () => {
+            state.selectedRunId = run.run_id;
+            renderDreamRuns();
+          });
+          list.appendChild(item);
+        }
+        renderDreamDetail();
+      }
+
+      function stageSummary(stage) {
+        if (stage.name === "audit") {
+          return [`checked: ${stage.checked ?? 0}`, `corrected: ${stage.corrected ?? 0}`];
+        }
+        if (stage.name === "consolidate") {
+          return [
+            `pages upserted: ${stage.pages_upserted ?? 0}`,
+            `notes archived: ${stage.notes_archived ?? 0}`,
+            `links repaired: ${stage.links_repaired ?? 0}`,
+          ];
+        }
+        if (stage.name === "curate") {
+          return [
+            `candidates: ${stage.candidates ?? 0}`,
+            `promoted: ${(stage.promoted || []).length}`,
+            `demoted: ${(stage.demoted || []).length}`,
+          ];
+        }
+        return [`status: ${stage.status || "unknown"}`];
+      }
+
+      function renderDreamDetail() {
+        const host = document.getElementById("dream-run-detail");
+        host.replaceChildren();
+        const run = (state.runs?.runs || []).find((item) => item.run_id === state.selectedRunId);
+        if (!run) return;
+
+        document.getElementById("dream-detail-title").textContent = run.run_id;
+        document.getElementById("dream-detail-meta").textContent =
+          `${run.status} · snapshot ${run.snapshot_id || "—"} · ${fmtTime(run.started_at)}`;
+
+        if (run.error) {
+          host.appendChild(el("div", "banner err", run.error));
+        }
+        if (run.rolled_back_at) {
+          host.appendChild(el("div", "banner warn", `Rolled back at ${fmtTime(run.rolled_back_at)} — pre-dream snapshot restored.`));
+        }
+
+        const stages = el("div", "stage-grid");
+        for (const stage of run.stages || []) {
+          const box = el("div", "stage-box");
+          const head = el("h4");
+          head.appendChild(el("span", "", stage.name));
+          head.appendChild(el("span", "", `${stage.duration_ms ?? 0} ms`));
+          head.firstChild.className = "stage-name";
+          box.appendChild(head);
+          for (const line of stageSummary(stage)) box.appendChild(el("p", "", line));
+          stages.appendChild(box);
+        }
+        host.appendChild(stages);
+
+        const ops = computeLineDiff(run.before_memory_md, run.after_memory_md);
+        const added = ops.filter((op) => op.type === "add").length;
+        const removed = ops.filter((op) => op.type === "del").length;
+        const unchanged = ops.filter((op) => op.type === "equal").length;
+
+        const toolbar = el("div", "diff-toolbar");
+        const stats = el("div", "diff-stats");
+        stats.appendChild(el("span", "add", `+${added} added`));
+        stats.appendChild(el("span", "del", `−${removed} removed`));
+        stats.appendChild(el("span", "", `${unchanged} unchanged`));
+        toolbar.appendChild(stats);
+
+        const toggle = el("div", "diff-toggle");
+        for (const [mode, label] of [["diff", "Line Diff"], ["split", "Before / After"]]) {
+          const btn = el("button", state.diffMode === mode ? "active" : "", label);
+          btn.type = "button";
+          btn.addEventListener("click", () => {
+            state.diffMode = mode;
+            renderDreamDetail();
+          });
+          toggle.appendChild(btn);
+        }
+        toolbar.appendChild(toggle);
+        host.appendChild(toolbar);
+
+        if (state.diffMode === "diff") {
+          const diffView = el("div", "diff-view");
+          renderUnifiedDiff(diffView, ops);
+          host.appendChild(diffView);
+        } else {
+          const split = el("div", "side-by-side");
+          const beforeCol = el("div");
+          beforeCol.appendChild(el("div", "prov-label", "Before MEMORY.md"));
+          beforeCol.appendChild(el("pre", "", run.before_memory_md || "(empty)"));
+          const afterCol = el("div");
+          afterCol.appendChild(el("div", "prov-label", "After MEMORY.md"));
+          afterCol.appendChild(el("pre", "", run.after_memory_md || "(empty)"));
+          split.appendChild(beforeCol);
+          split.appendChild(afterCol);
+          host.appendChild(split);
+        }
+      }
+
+      async function fetchJson(path) {
+        const response = await fetch(path, {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          throw new Error(`${path} returned HTTP ${response.status}`);
+        }
+        return response.json();
+      }
+
+      async function loadAll() {
+        const status = document.getElementById("load-status");
+        const refresh = document.getElementById("refresh-btn");
+        refresh.disabled = true;
+        status.textContent = "Refreshing…";
+        try {
+          const [overview, transcripts, notes, wiki, runs] = await Promise.all([
+            fetchJson("/api/overview"),
+            fetchJson("/api/transcripts"),
+            fetchJson("/api/notes"),
+            fetchJson("/api/wiki"),
+            fetchJson("/api/runs"),
+          ]);
+          state.overview = overview;
+          state.transcripts = transcripts;
+          state.notes = notes;
+          state.wiki = wiki;
+          state.runs = runs;
+          renderBanners();
+          renderOverview();
+          renderContext();
+          renderGraph();
+          renderWikiReader();
+          renderTranscripts();
+          renderDreamRuns();
+          status.textContent = `Updated ${new Date().toLocaleTimeString("en-US", { hour12: false })}`;
+        } catch (error) {
+          status.textContent = `Error: ${error.message}`;
+          const banners = document.getElementById("health-banners");
+          banners.replaceChildren();
+          const banner = el("div", "banner err");
+          banner.appendChild(el("strong", "", "Failed to load dashboard data."));
+          banner.appendChild(el("span", "", error.message));
+          banners.appendChild(banner);
+        } finally {
+          refresh.disabled = false;
+        }
+      }
+
+      document.getElementById("refresh-btn").addEventListener("click", loadAll);
+      document.getElementById("graph-reheat").addEventListener("click", () => {
+        graph.userMoved = false;
+        startGraphSimulation(1);
+      });
+      document.getElementById("graph-zoom-in").addEventListener("click", () => {
+        graph.userMoved = true;
+        graph.scale = Math.min(3, graph.scale * 1.2);
+        applyGraphTransform();
+      });
+      document.getElementById("graph-zoom-out").addEventListener("click", () => {
+        graph.userMoved = true;
+        graph.scale = Math.max(0.25, graph.scale / 1.2);
+        applyGraphTransform();
+      });
+      document.getElementById("graph-zoom-reset").addEventListener("click", () => {
+        graph.userMoved = true;
+        fitGraphToView();
+      });
+
+      const svg = document.getElementById("wiki-graph");
+      svg.addEventListener(
+        "wheel",
+        (event) => {
+          event.preventDefault();
+          graph.userMoved = true;
+          const factor = event.deltaY < 0 ? 1.1 : 0.9;
+          graph.scale = Math.max(0.25, Math.min(3, graph.scale * factor));
+          applyGraphTransform();
+        },
+        { passive: false }
+      );
+      svg.addEventListener("pointerdown", (event) => {
+        svg.setPointerCapture(event.pointerId);
+        graph.panStart = { x: event.clientX, y: event.clientY, tx: graph.tx, ty: graph.ty };
+      });
+      svg.addEventListener("pointermove", (event) => {
+        if (!graph.panStart) return;
+        graph.userMoved = true;
+        const rect = svg.getBoundingClientRect();
+        graph.tx = graph.panStart.tx + ((event.clientX - graph.panStart.x) / rect.width) * 680;
+        graph.ty = graph.panStart.ty + ((event.clientY - graph.panStart.y) / rect.height) * 470;
+        applyGraphTransform();
+      });
+      svg.addEventListener("pointerup", (event) => {
+        graph.panStart = null;
+        if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
+      });
+
+      loadAll();
+    })();
+  </script>
+</body>
+</html>
