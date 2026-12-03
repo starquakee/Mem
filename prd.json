@@ -1,429 +1,420 @@
 {
-  "project": "Mem — 4-Layer Agent Memory & Dreaming Engine",
-  "branchName": "ralph/agent-memory",
-  "description": "Local-first Python 4-layer agent memory system (Transcripts, Notes, Wiki, bounded MEMORY.md) with offline Dreaming, mem CLI, E2E reproductions, and web dashboard.",
+  "project": "Mem TypeScript Rewrite (agent-mem)",
+  "branchName": "ralph/typescript-rewrite",
+  "description": "TypeScript (Node >=22, ESM, zero runtime deps) rewrite of Mem 4-layer agent memory + Dreaming engine, CLI, web dashboard, and stdio MCP server with .mem/ v1 Python compatibility.",
   "commitFormat": "{type}: {title} ({id})",
   "userStories": [
     {
-      "id": "US-001",
-      "title": "Project scaffolding, configuration, and core data models",
-      "description": "As a developer, I want the Python package skeleton, `uv` configuration, and typed core models so that all subsequent stories share one schema and toolchain.",
+      "id": "US-101",
+      "title": "Repo layout migration, TS toolchain, and core types/helpers",
+      "description": "As a TypeScript harness author, I want the repo set up as a strict ESM TypeScript package with core types and cross-language helpers so that subsequent stories share one toolchain and wire format.",
       "acceptanceCriteria": [
-        "`.python-version` pins `3.12`; `pyproject.toml` declares `requires-python = \">=3.11\"`, zero runtime dependencies, dev dependencies `pytest` and `ruff`, script `mem = \"mem.cli:main\"`, and `src/` package discovery.",
-        "`src/mem/config.py` defines `MemConfig` dataclass (`max_context_lines=200`, `max_context_bytes=25600`, `prompt_profile=\"minimal\"`, `borges_ratio_warn=0.8`) with `to_dict()`, `from_dict()`, and validation rejecting non-positive limits or unknown `prompt_profile` (not in `{\"minimal\", \"guided\"}`).",
-        "`src/mem/models.py` defines `TranscriptEvent`, `MemoryNote`, `WikiPage`, `SearchResult`, `DreamRun` dataclasses with `to_dict()`/`from_dict()` and validation (e.g. valid `status`, `role`, `kind`, slug regex `^[a-z0-9][a-z0-9-]*$`), plus `estimate_tokens(text: str) -> int` and `now_iso() -> str` (UTC ISO8601 with `Z`).",
-        "Unit tests cover model round-trips, invalid enum/slug rejection, and `estimate_tokens` for English, Chinese, and mixed text.",
-        "`uv run ruff check src tests` and `uv run pytest tests/unit/test_models.py -q` pass.",
-        "Typecheck/lint passes (`uv run ruff check src tests`)",
+        "Move `pyproject.toml`, `uv.lock`, `.python-version`, `src/` (Python), and `tests/` (Python) into `python/` using `git mv` semantics (all Python files preserved under `python/`).",
+        "Create root `package.json` (`agent-mem`, `0.2.0`, `\"type\": \"module\"`, `engines.node >=22`, `bin.mem = \"./dist/cli.js\"`, `files = [\"dist\", \"web\"]`, `dependencies = {}`, devDeps `typescript` + `@types/node`, scripts `typecheck`/`build`/`build:test`/`test:unit`/`test`) and run `npm install`.",
+        "Update `.gitignore` to include `node_modules/`, `.test-build/`, `*.tsbuildinfo` (keeping `dist/`, `.mem/`, `.venv/`).",
+        "Implement `src/config.ts` (`MemConfig`, `DEFAULT_CONFIG`, validation matching Python) and `src/models.ts` (interfaces + validators/parsers for `TranscriptEvent`, `MemoryNote`, `WikiPage`, `SearchResult`, `DreamRun`, `ROLES`, `EVENT_KINDS`, `NOTE_STATUSES`, `SLUG_RE`, `NOTE_ID_RE`, `GENESIS_HASH`, `nowIso()`, `estimateTokens()`, `canonicalJson()`, `sha256Hex()`, `computeEventHash()`, `verifyEventHash()`).",
+        "Unit tests in `test/unit/models.test.ts` verify config/model validation, emoji/CJK/English token counts (emoji = 1 token), and exact SHA-256 parity against a Python-generated `TranscriptEvent` fixture.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
         "Focused tests pass"
       ],
       "priority": 1,
-      "passes": true,
+      "passes": false,
       "notes": "",
       "ownedPaths": [
-        "pyproject.toml",
-        ".python-version",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+        "tsconfig.test.json",
         ".gitignore",
-        "src/mem/__init__.py",
-        "src/mem/models.py",
-        "src/mem/config.py",
-        "tests/unit/__init__.py",
-        "tests/unit/test_models.py"
+        "python/**",
+        "src/**",
+        "test/unit/models.test.ts"
       ],
       "dependsOn": [],
       "validationCommands": [
-        "uv run pytest tests/unit/test_models.py -q"
+        "npm run build:test && node --test .test-build/test/unit/models.test.js"
       ]
     },
     {
-      "id": "US-002",
-      "title": "Store layout, atomic writes, snapshots, and rollback",
-      "description": "As a maintainer, I want crash-safe file operations and pre-mutation snapshots so that a failed dream never corrupts the memory store.",
+      "id": "US-102",
+      "title": "Store layout, atomic IO, snapshots, and cross-platform lockfile",
+      "description": "As a user, I want crash-safe `.mem/` storage with snapshots and cross-platform file locking so that concurrent agents and failed dreams never corrupt state.",
       "acceptanceCriteria": [
-        "`MemStore(root: Path, mem_dir: str = \".mem\")` initializes `.mem/` with `manifest.json` (`schema_version=1`), `config.json`, empty `MEMORY.md` (with a minimal `# Memory Index` header), and directories `transcripts/`, `notes/`, `wiki/`, `runs/`, `snapshots/`.",
-        "`init()` is idempotent and refuses to downgrade an unsupported `schema_version != 1` (`SchemaVersionError`).",
-        "`atomic_write_text(path, text)` writes to a temp file in the same directory and `os.replace`s it; `read_config()` / `write_config()` round-trip `MemConfig`.",
-        "`create_snapshot(run_id)` copies `MEMORY.md`, `notes/`, and `wiki/` into `.mem/snapshots/<run_id>/`; `restore_snapshot(run_id)` restores them exactly (including removing files created after the snapshot); missing snapshot raises `SnapshotNotFoundError`.",
-        "Unit tests verify idempotent init, schema mismatch rejection, atomic write, and snapshot/restore including deletion of post-snapshot files.",
-        "`uv run ruff check src tests` and `uv run pytest tests/unit/test_store.py -q` pass.",
-        "Typecheck/lint passes (`uv run ruff check src tests`)",
+        "`MemStore` (`new MemStore(root: string, memDir = \".mem\")`) exposes paths (`manifestPath`, `configPath`, `memoryPath`, `transcriptsDir`, `notesDir`, `wikiDir`, `runsDir`, `snapshotsDir`), `init()` (idempotent, writes `manifest.json` `schema_version: 1`, `config.json`, `# Memory Index\\n` `MEMORY.md`, creates subdirs, throws `SchemaVersionError` on unsupported schema), `readConfig()`, `writeConfig()`.",
+        "`atomicWriteText(path, text)` writes UTF-8 to a sibling temp file, `fsync`s, and `renameSync`s; cleans up temp file on error.",
+        "`createSnapshot(runId)` / `restoreSnapshot(runId)` back up and restore `MEMORY.md`, `notes/`, `wiki/` exactly (removing post-snapshot files; `SnapshotNotFoundError` when absent).",
+        "`withFileLock(lockPath, fn, {timeoutMs?, staleMs?}?)` uses `openSync(..., \"wx\")`, rejects concurrent holders with retry/timeout (`LockError`), reclaims dead-PID or stale locks, and always unlinks in `finally`.",
+        "Unit tests cover init idempotency, schema mismatch, atomic write, snapshot round-trip with file deletion, and lock mutual exclusion + stale-lock reclaim across child processes/threads.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
         "Focused tests pass"
       ],
       "priority": 2,
-      "passes": true,
+      "passes": false,
       "notes": "",
       "ownedPaths": [
-        "src/mem/store.py",
-        "tests/unit/test_store.py"
+        "src/store.ts",
+        "test/unit/store.test.ts"
       ],
       "dependsOn": [
-        "US-001"
+        "US-101"
       ],
       "validationCommands": [
-        "uv run pytest tests/unit/test_store.py -q"
+        "npm run build:test && node --test .test-build/test/unit/store.test.js"
       ]
     },
     {
-      "id": "US-003",
-      "title": "Layer 1 — Append-only Transcript log with hash chain",
-      "description": "As an agent, I want tamper-evident session transcripts so that Dreaming has a trustworthy ground truth to audit memories against.",
+      "id": "US-103",
+      "title": "Layer 1 — Append-only Transcript log with SHA-256 chain",
+      "description": "As an agent, I want tamper-evident JSONL transcripts compatible with Python so that Dreaming has ground truth to audit against.",
       "acceptanceCriteria": [
-        "`TranscriptStore(store)` appends events to `.mem/transcripts/<session_id>.jsonl` with sequential `seq` (1-based), `id = f\"evt_{seq:06d}\"`, `prev_hash` of the last event (64 `'0'`s for genesis), and canonical SHA-256 `hash`.",
-        "Rejects invalid `session_id` (path traversal / separators) and invalid `role`/`kind`.",
-        "Provides `list_sessions()`, `read_session(session_id)`, `get_event(ref: str)` where `ref` is `\"<session_id>:<event_id>\"`, `verify_chain(session_id) -> bool`, and `stats() -> dict` (`sessions`, `events`, `total_chars`, `estimated_tokens`).",
-        "Tampering with an earlier line causes `verify_chain` to return `False`.",
-        "Unit tests cover multi-session append, genesis/link hashes, `get_event`, invalid session rejection, and tamper detection.",
-        "`uv run ruff check src tests` and `uv run pytest tests/unit/test_transcripts.py -q` pass.",
-        "Typecheck/lint passes (`uv run ruff check src tests`)",
+        "`TranscriptStore` (`append(sessionId, role, kind, content, metadata?)`, `listSessions()`, `readSession(sessionId)`, `getEvent(ref)`, `verifyChain(sessionId)`, `stats()`) matches Python behavior and event schema (`evt_000001`, 1-based `seq`, `GENESIS_HASH` genesis, canonical SHA-256 chain).",
+        "Rejects invalid `sessionId` (traversal/separators), invalid `role`/`kind`, non-string `content`, symlinks, interior blank lines, and appending to a non-empty file missing a trailing `\\n` (without modifying the file).",
+        "Splits strictly on `\"\\n\"` (preserves `\\u2028` / `\\u2029` inside JSON strings) and serializes concurrent appends via `withFileLock` on a session lockfile.",
+        "Unit tests cover multi-session append, hash-link verification, tamper/truncation/unterminated-tail detection, `getEvent` (`ValueError`-equivalent for bad ref, missing-event error), stats, and multi-process concurrent appends.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
         "Focused tests pass"
       ],
       "priority": 3,
-      "passes": true,
+      "passes": false,
       "notes": "",
       "ownedPaths": [
-        "src/mem/transcripts.py",
-        "tests/unit/test_transcripts.py"
+        "src/transcripts.ts",
+        "test/unit/transcripts.test.ts"
       ],
       "dependsOn": [
-        "US-002"
+        "US-102"
       ],
       "validationCommands": [
-        "uv run pytest tests/unit/test_transcripts.py -q"
+        "npm run build:test && node --test .test-build/test/unit/transcripts.test.js"
       ]
     },
     {
-      "id": "US-004",
-      "title": "Layer 2 — Memory Notes with strict frontmatter and lifecycle",
-      "description": "As an agent, I want structured Markdown notes with verification status and source citations so that salient observations can be tracked from unverified guess to verified rule or stale memory.",
+      "id": "US-104",
+      "title": "Layer 2 — Strict frontmatter and Memory Notes lifecycle",
+      "description": "As an agent, I want Markdown notes with strict frontmatter and verification status so that salient lessons carry provenance across Python and TypeScript.",
       "acceptanceCriteria": [
-        "Implements a stdlib-only frontmatter parser/serializer for `---` blocks supporting strings, ints, booleans, and inline lists `[a, b]` (quoted with JSON escapes or bare scalars); malformed frontmatter raises `ValueError`.",
-        "`NoteStore(store)` provides `create(body, session_id, source_events=(), tags=(), status=\"unverified\", note_id=None) -> MemoryNote`, `get(note_id)`, `list(status=None)`, `update(note_id, body=None, status=None, tags=None, source_events=None, increment_use=False)`, and `delete(note_id)`.",
-        "Auto-generated IDs match `^note-\\d{8}-[0-9a-f]{6}$`; `updated_at` changes on update; `increment_use=True` increments `use_count`.",
-        "Rejects invalid `status`, unsafe `note_id` (path traversal), and empty/whitespace-only `body`.",
-        "Unit tests cover frontmatter round-trip (including Chinese, quotes, lists), malformed frontmatter rejection, lifecycle transitions (`unverified` → `verified` / `stale`), `use_count`, and path traversal rejection.",
-        "`uv run ruff check src tests` and `uv run pytest tests/unit/test_notes.py -q` pass.",
-        "Typecheck/lint passes (`uv run ruff check src tests`)",
+        "`src/frontmatter.ts` implements `parseFrontmatter(text)`, `parseFrontmatterBlock(block)`, `dumpFrontmatter(metadata)`, and `serializeFrontmatter(metadata, body)` matching Python's scalar/inline-list rules and error cases.",
+        "`NoteStore` implements `create({body, sessionId, sourceEvents?, tags?, status?, noteId?})`, `get(noteId)`, `list(status?)`, `update(noteId, patch)` (`body`, `status`, `tags`, `sourceEvents`, `incrementUse`), and `delete(noteId)`.",
+        "Auto IDs match `^note-\\d{8}-[0-9a-f]{6}$`; `updatedAt` refreshes; preserves CRLF/CR in bodies byte-for-byte; rejects path traversal, symlinks, invalid status, and blank bodies.",
+        "Unit tests cover frontmatter round-trip (Chinese, quotes, escapes, lists), malformed frontmatter, lifecycle transitions, `useCount`, CRLF preservation, and Python fixture parity.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
         "Focused tests pass"
       ],
       "priority": 4,
-      "passes": true,
+      "passes": false,
       "notes": "",
       "ownedPaths": [
-        "src/mem/notes.py",
-        "tests/unit/test_notes.py"
+        "src/frontmatter.ts",
+        "src/notes.ts",
+        "test/unit/notes.test.ts"
       ],
       "dependsOn": [
-        "US-002"
+        "US-102"
       ],
       "validationCommands": [
-        "uv run pytest tests/unit/test_notes.py -q"
+        "npm run build:test && node --test .test-build/test/unit/notes.test.js"
       ]
     },
     {
-      "id": "US-005",
+      "id": "US-105",
       "title": "Layer 4 — Injected Context loader and hard budget guard",
-      "description": "As an agent harness, I want a strictly bounded `MEMORY.md` loader so that every new session gets high-signal context without blowing the 200-line / 25 KB budget.",
+      "description": "As an agent harness, I want a bounded `MEMORY.md` loader so that every session starts within the 200-line / 25 KB budget without silent truncation.",
       "acceptanceCriteria": [
-        "`ContextManager(store)` exposes `measure(text: str) -> BudgetUsage` (`lines`, `bytes`, `estimated_tokens`, `within_lines`, `within_bytes`, `within_budget`).",
-        "`validate(text: str) -> None` raises `BudgetExceededError` (carrying `BudgetUsage`) when `lines > max_context_lines` or UTF-8 `bytes > max_context_bytes` (empty file has 0 lines; trailing newline does not add a phantom extra line, e.g. `\"a\\n\"` is 1 line).",
-        "`load(strict: bool = True) -> str` returns `MEMORY.md` verbatim when within budget; raises `BudgetExceededError` if `strict=True` and over budget (NEVER silently slices lines/bytes).",
-        "`write(text: str)` validates budget before atomically writing `MEMORY.md`, so an over-budget write leaves the previous file untouched.",
-        "`extract_links(text: str) -> list[str]` returns `[[slug]]` / `[[slug|Label]]` targets; `broken_links() -> list[str]` checks targets against existing `wiki/<slug>.md` files.",
-        "Unit tests cover exact boundary (200 lines, 201 lines, 25600 bytes, 25601 bytes including multibyte UTF-8), no silent truncation, atomic rejection on `write`, and link extraction/broken-link detection.",
-        "`uv run ruff check src tests` and `uv run pytest tests/unit/test_context.py -q` pass.",
-        "Typecheck/lint passes (`uv run ruff check src tests`)",
+        "`ContextManager` exposes `measure(text): BudgetUsage` (`lines`, `bytes`, `estimatedTokens`, `withinLines`, `withinBytes`, `withinBudget`), `validate(text)` (throws `BudgetExceededError` carrying `usage`), `load(strict = true)`, and `write(text)` (validates before atomic write).",
+        "Line counting splits strictly on `\\n` (`\"\"` = 0, `\"a\\n\"` = 1); byte counting uses `Buffer.byteLength(text, \"utf8\")`.",
+        "`extractLinks(text)` and `WIKI_LINK_RE` parse `[[slug]]` / `[[slug|Label]]`; `brokenLinks(text?)` validates slugs and checks existing `wiki/<slug>.md` files.",
+        "Unit tests cover 200/201 lines, 25600/25601 multibyte UTF-8 bytes, atomic rejection on over-budget write, CRLF verbatim load, and link extraction/broken-link detection.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
         "Focused tests pass"
       ],
       "priority": 5,
-      "passes": true,
+      "passes": false,
       "notes": "",
       "ownedPaths": [
-        "src/mem/context.py",
-        "tests/unit/test_context.py"
+        "src/context.ts",
+        "test/unit/context.test.ts"
       ],
       "dependsOn": [
-        "US-002"
+        "US-102"
       ],
       "validationCommands": [
-        "uv run pytest tests/unit/test_context.py -q"
+        "npm run build:test && node --test .test-build/test/unit/context.test.js"
       ]
     },
     {
-      "id": "US-006",
+      "id": "US-106",
       "title": "Layer 3 — Wiki representations, link graph, and Borges bloat guard",
-      "description": "As an agent, I want linked topic pages with provenance and an auto-maintained index so that fragmented notes become a navigable knowledge map that stays smaller than its raw sources.",
+      "description": "As an agent, I want linked Wiki pages with provenance and bloat detection so that notes become a navigable knowledge map.",
       "acceptanceCriteria": [
-        "`WikiStore(store)` provides `upsert(slug, title, body, source_notes=(), source_events=()) -> WikiPage`, `get(slug)`, `list()`, `delete(slug)`, and `rebuild_index() -> str` writing `wiki/index.md` sorted alphabetically with first non-heading line as summary and outbound link counts.",
-        "Extracts `[[slug]]` and `[[slug|Label]]` links; `graph() -> dict` returns `{\"nodes\": [{\"slug\", \"title\"}], \"edges\": [{\"source\", \"target\"}]}`; `dangling_links() -> list[dict]` reports links pointing to non-existent slugs (excluding `index`).",
-        "`repair_links(mapping: dict[str, str]) -> int` rewrites dangling `[[old]]` targets to `[[new]]` across pages and `MEMORY.md`, returning count of replacements, then rebuilds `index.md`.",
-        "`bloat_check() -> dict` computes `wiki_chars`, `source_chars` (notes + transcripts), `ratio`, and `borges_warning: bool` when `source_chars >= 1000` and `ratio > config.borges_ratio_warn`.",
-        "Every `upsert` / `delete` / `repair_links` keeps `wiki/index.md` up to date; invalid slugs (uppercase, underscores, `..`, reserved `index`) are rejected.",
-        "Unit tests cover CRUD + index sync, graph & dangling detection, link repair (including label preservation), invalid slug rejection, and Borges warning trigger.",
-        "`uv run ruff check src tests` and `uv run pytest tests/unit/test_wiki.py -q` pass.",
-        "Typecheck/lint passes (`uv run ruff check src tests`)",
+        "`WikiStore` provides `upsert({slug, title, body, sourceNotes?, sourceEvents?})`, `get(slug)`, `list()` (sorted by slug, rejecting reserved `index`), `delete(slug)`, and `rebuildIndex()` (auto-called on mutations).",
+        "`graph()` returns `{nodes, edges}`; `danglingLinks()` reports missing targets; `repairLinks(mapping)` performs single-hop label-preserving rewrites across Wiki pages and `MEMORY.md`, pre-validating `MEMORY.md` budget before any write.",
+        "`bloatCheck()` returns `{wikiChars, sourceChars, ratio, borgesWarning}` (`sourceChars >= 1000 && ratio > config.borgesRatioWarn`).",
+        "Unit tests cover CRUD + index sync, graph/dangling detection, label-preserving repair, over-budget atomic rejection, invalid slugs, and Borges threshold boundaries.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
         "Focused tests pass"
       ],
       "priority": 6,
-      "passes": true,
+      "passes": false,
       "notes": "",
       "ownedPaths": [
-        "src/mem/wiki.py",
-        "tests/unit/test_wiki.py"
+        "src/wiki.ts",
+        "test/unit/wiki.test.ts"
       ],
       "dependsOn": [
-        "US-004"
+        "US-104",
+        "US-105"
       ],
       "validationCommands": [
-        "uv run pytest tests/unit/test_wiki.py -q"
+        "npm run build:test && node --test .test-build/test/unit/wiki.test.js"
       ]
     },
     {
-      "id": "US-007",
-      "title": "Hybrid retrieval — BM25 lexical search with Wiki graph expansion",
-      "description": "As an agent, I want fast local search combined with wiki link traversal and token-budgeted packing so that I can find relevant knowledge across layers without loading everything.",
+      "id": "US-107",
+      "title": "Hybrid retrieval — BM25 search with Wiki graph expansion",
+      "description": "As an agent, I want fast local BM25 search with Wiki link expansion and token-budgeted snippets so that retrieval stays relevant and compact.",
       "acceptanceCriteria": [
-        "Implements BM25 (`k1=1.5`, `b=0.75`) over documents `note:<id>`, `wiki:<slug>`, and optionally `transcript:<session>:<event_id>` (`include_transcripts=False` by default).",
-        "Tokenizer handles lowercase ASCII words and single CJK characters so both English and Chinese queries match.",
-        "`SearchEngine(store).query(text, limit=10, include_transcripts=False, expand_wiki=True, max_tokens=2000) -> list[SearchResult]`: wiki hits pull 1-hop linked wiki pages at `0.5 * parent_score` (no duplicates; highest score wins); results sorted by descending score then stable ID.",
-        "Zero results for empty/whitespace query or zero-score terms; total packed snippet tokens never exceed `max_tokens` (truncates individual snippet at a word/char boundary with `…` if needed to fit).",
-        "`SearchResult` includes `doc_id`, `layer` (`note|wiki|transcript`), `title`, `snippet`, `score`, and `source_events`.",
-        "Unit tests cover BM25 ranking relevance, Chinese query matching, wiki 1-hop expansion without duplicates, transcript opt-in, empty query, and token budget enforcement.",
-        "`uv run ruff check src tests` and `uv run pytest tests/unit/test_search.py -q` pass.",
-        "Typecheck/lint passes (`uv run ruff check src tests`)",
+        "`SearchEngine.query(text, {limit = 10, includeTranscripts = false, expandWiki = true, maxTokens = 2000}?)` implements BM25 (`k1=1.5`, `b=0.75`, non-negative Lucene IDF) over `note:<id>`, `wiki:<slug>`, and optional `transcript:<session>:<event_id>`.",
+        "Tokenizer handles case-insensitive ASCII words and single CJK characters; 1-hop Wiki expansion applies `0.5x` decay with cycle-safe dedup; sorts by `(-score, docId)`.",
+        "Snippet packing never exceeds `maxTokens` (measured with `estimateTokens`), truncating around matches with `…`; empty/zero-score queries return `[]`.",
+        "Unit tests cover BM25 reference scores, Chinese matching, Wiki expansion without duplicates, transcript opt-in, empty queries, and strict token budgets.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
         "Focused tests pass"
       ],
       "priority": 7,
-      "passes": true,
+      "passes": false,
       "notes": "",
       "ownedPaths": [
-        "src/mem/search.py",
-        "tests/unit/test_search.py"
+        "src/search.ts",
+        "test/unit/search.test.ts"
       ],
       "dependsOn": [
-        "US-003",
-        "US-004",
-        "US-006"
+        "US-103",
+        "US-104",
+        "US-106"
       ],
       "validationCommands": [
-        "uv run pytest tests/unit/test_search.py -q"
+        "npm run build:test && node --test .test-build/test/unit/search.test.js"
       ]
     },
     {
-      "id": "US-008",
+      "id": "US-108",
       "title": "Online capture helpers and minimal vs guided prompt profiles",
-      "description": "As an agent developer, I want session-start context bundles and lightweight prompt profiles so that strong models judge salience freely while weaker models get read-and-verify scaffolding.",
+      "description": "As an agent developer, I want session-start bundles and capture helpers so that online note-taking follows Anthropic's salience guidance.",
       "acceptanceCriteria": [
-        "`get_prompt_profile(profile: str) -> str`: `minimal` explains what memory is for (reusable rules, verified facts with provenance, user preferences, pitfalls; skip volatile screen/env state) without rigid templates; `guided` additionally instructs reading memory first, stating hypotheses, testing them, and marking `verified` vs `unverified`. Neither profile restricts notes to failures only.",
-        "`SessionCapture(store).session_start(profile=None) -> dict` returns `{\"memory_md\": str, \"prompt\": str, \"budget\": BudgetUsage, \"warnings\": list[str]}` (over-budget `MEMORY.md` adds a warning and returns empty `memory_md` rather than crashing session start).",
-        "`record_event(session_id, role, kind, content, metadata=None)` appends to transcripts; `record_note(body, session_id, source_events=(), tags=(), verified=False)` creates a note; `record_feedback(session_id, content, correct: bool, note_ids=())` logs a `feedback` event and marks cited notes `verified` when `correct=True` or `stale` when `correct=False`.",
-        "Unit tests verify prompt profile differences (guided mentions verify/read-before-acting; neither says \"only failures\"), session_start within/over budget, and feedback-driven note status transitions.",
-        "`uv run ruff check src tests` and `uv run pytest tests/unit/test_capture.py -q` pass.",
-        "Typecheck/lint passes (`uv run ruff check src tests`)",
+        "`getPromptProfile(profile)` returns `MINIMAL_PROMPT` and `GUIDED_PROMPT` matching Python guidance (neither restricts to failures only).",
+        "`SessionCapture.sessionStart(profile?)` returns `{memoryMd, prompt, budget, warnings}` (over-budget `MEMORY.md` returns `memoryMd: \"\"` + warning without crashing).",
+        "`recordEvent`, `recordNote`, and `recordFeedback` (pre-validates all `noteIds` before appending the feedback event and marking notes `verified`/`stale` with provenance) match Python semantics.",
+        "Unit tests cover profile differences, within/over-budget session start, and feedback-driven status transitions with no partial writes on invalid input.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
         "Focused tests pass"
       ],
       "priority": 8,
-      "passes": true,
+      "passes": false,
       "notes": "",
       "ownedPaths": [
-        "src/mem/prompts.py",
-        "src/mem/capture.py",
-        "tests/unit/test_capture.py"
+        "src/prompts.ts",
+        "src/capture.ts",
+        "test/unit/capture.test.ts"
       ],
       "dependsOn": [
-        "US-003",
-        "US-004",
-        "US-005",
-        "US-007"
+        "US-103",
+        "US-104",
+        "US-105",
+        "US-107"
       ],
       "validationCommands": [
-        "uv run pytest tests/unit/test_capture.py -q"
+        "npm run build:test && node --test .test-build/test/unit/capture.test.js"
       ]
     },
     {
-      "id": "US-009",
-      "title": "Pluggable LLM Dreamer providers (Scripted, OpenAI-compatible, CLI)",
-      "description": "As a user, I want interchangeable Dreamer backends so that tests and demos run deterministically offline while real consolidation can use an OpenAI-compatible API or my local agent CLI.",
+      "id": "US-109",
+      "title": "Pluggable LLM Dreamer providers (Scripted, fetch OpenAI-compatible, CLI)",
+      "description": "As a user, I want interchangeable Dreamer backends so that offline demos are deterministic while real Dreaming can call an LLM API or local CLI.",
       "acceptanceCriteria": [
-        "`base.py` defines `Dreamer` protocol (`complete_json(stage: str, payload: dict) -> dict`), `DreamerError`, and `extract_json(text: str) -> dict` that parses raw JSON or ```json fenced blocks and rejects non-object JSON.",
-        "`scripted.py` implements `ScriptedDreamer(handlers: dict[str, Callable[[dict], dict]] | None = None)` returning registered stage handlers or sensible empty defaults (`{\"corrections\": []}`, `{\"pages\": [], \"archive_notes\": [], \"link_repairs\": []}`, `{\"memory_md\": payload.get(\"current_memory_md\", \"\"), \"promoted\": [], \"demoted\": []}`).",
-        "`openai_compat.py` implements `OpenAICompatibleDreamer(model=None, base_url=None, api_key=None, timeout=60)` using ONLY `urllib.request` against `{base_url}/chat/completions` (reading `MEM_LLM_MODEL`, `OPENAI_BASE_URL`, `OPENAI_API_KEY`); raises `DreamerError` on missing key/model, HTTP error, or timeout. Must be unit-testable via mocked `urllib.request.urlopen` without network.",
-        "`cli.py` implements `CLIDreamer(command: list[str] | None = None, timeout=300)` running `kimi -p <prompt>` (or `claude -p <prompt>`) via `subprocess.run`, raising `DreamerError` on non-zero exit/timeout, parsing stdout with `extract_json`. `create_dreamer(provider: str, **kwargs)` factory supports `\"scripted\"`, `\"openai\"`, `\"kimi\"`, `\"claude\"`.",
-        "Unit tests cover `extract_json` (raw, fenced, invalid), `ScriptedDreamer` defaults & custom handlers, mocked OpenAI HTTP success/error/missing-key, and mocked subprocess CLI success/failure.",
-        "`uv run ruff check src tests` and `uv run pytest tests/unit/test_llm.py -q` pass.",
-        "Typecheck/lint passes (`uv run ruff check src tests`)",
+        "`base.ts` defines `Dreamer` (`completeJson(stage, payload): Promise<Record<string, unknown>>`), `DreamerError`, `extractJson(text)` (raw, fenced, prose-wrapped objects; rejects arrays/scalars), and `buildStagePrompt(stage, payload)`.",
+        "`scripted.ts` implements `ScriptedDreamer` with exact stage defaults, custom-handler precedence, `hasCustomHandler(stage)`, and `registerDefaultHandler(stage, fn)`.",
+        "`openai.ts` implements `OpenAICompatibleDreamer` using global `fetch` + `AbortSignal.timeout` against `{baseUrl}/chat/completions` (`OPENAI_API_KEY`, `MEM_LLM_MODEL`, `OPENAI_BASE_URL`), raising `DreamerError` on missing config, HTTP error, or timeout without leaking keys.",
+        "`cli.ts` implements `CLIDreamer` (`spawnSync` without shell, flags before `-p`, timeout, stderr capture) and `createDreamer(provider, options)` for `\"scripted\" | \"openai\" | \"kimi\" | \"claude\"`.",
+        "Unit tests mock `fetch` and `child_process.spawnSync` (100% offline) covering success, errors, timeouts, and JSON extraction edge cases.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
         "Focused tests pass"
       ],
       "priority": 9,
-      "passes": true,
+      "passes": false,
       "notes": "",
       "ownedPaths": [
-        "src/mem/llm/__init__.py",
-        "src/mem/llm/base.py",
-        "src/mem/llm/scripted.py",
-        "src/mem/llm/openai_compat.py",
-        "src/mem/llm/cli.py",
-        "tests/unit/test_llm.py"
+        "src/llm/base.ts",
+        "src/llm/scripted.ts",
+        "src/llm/openai.ts",
+        "src/llm/cli.ts",
+        "src/llm/index.ts",
+        "test/unit/llm.test.ts"
       ],
       "dependsOn": [
-        "US-001"
+        "US-101"
       ],
       "validationCommands": [
-        "uv run pytest tests/unit/test_llm.py -q"
+        "npm run build:test && node --test .test-build/test/unit/llm.test.js"
       ]
     },
     {
-      "id": "US-010",
+      "id": "US-110",
       "title": "Dreaming Stage 1 — Transcript audit and contradiction repair",
-      "description": "As an agent, I want offline auditing that checks my notes against raw transcript events so that wrong in-session notes (like the Mt. Moon east/west mistake) are corrected before poisoning future sessions.",
+      "description": "As an agent, I want offline auditing against raw transcripts so that wrong in-session notes are corrected before future sessions trust them.",
       "acceptanceCriteria": [
-        "`audit_notes(store, dreamer) -> AuditResult`: sends active (`unverified`/`verified`) notes with their resolved `source_events` transcript contents to `dreamer.complete_json(\"audit\", payload)`.",
-        "Expects `{\"corrections\": [{\"note_id\", \"new_body\", \"new_status\", \"reason\", \"evidence_event\"}]}`; validates `note_id` exists, `new_status` in `{\"verified\", \"stale\", \"unverified\"}`, non-empty `new_body`, and `evidence_event` resolves to an existing transcript event.",
-        "Applies valid corrections via `NoteStore.update` (appending `evidence_event` to `source_events` if missing); invalid correction entries are rejected with a structured error (no partial silent corruption).",
-        "Deterministic rule check included when `dreamer` is `ScriptedDreamer` without a custom handler: if a note cites transcript events containing an explicit `Correction: <old> -> <new>` or contradictory ground-truth metadata `metadata.correction = {\"contains\": \"...\", \"replace_with\": \"...\", \"reason\": \"...\"}`, applies it deterministically.",
-        "Returns `AuditResult` (`checked`, `corrected`, `items: list[dict]`) recording old/new body, reason, and evidence.",
-        "Unit tests cover LLM-proposed correction application, invalid note/event rejection, and deterministic `ScriptedDreamer` correction of an east/west landmark mistake against a transcript.",
-        "`uv run ruff check src tests` and `uv run pytest tests/unit/test_dream_audit.py -q` pass.",
-        "Typecheck/lint passes (`uv run ruff check src tests`)",
+        "`auditNotes(store, dreamer)` sends active notes + resolved events + session events to `dreamer.completeJson(\"audit\", payload)`.",
+        "Validates ALL proposed corrections (`note_id`, `new_body`, `new_status`, `reason`, resolvable `evidence_event`, no duplicate/inactive targets) before any write; throws `AuditValidationError` with structured `errors` on failure.",
+        "Registers deterministic `ScriptedDreamer` audit rules (`metadata.correction` and `Correction: <old> -> <new>`, checking cited + later same-session events) via `registerDefaultHandler`.",
+        "Unit tests cover LLM corrections, all-or-nothing invalid batch rejection, Mt. Moon east→west deterministic correction, and no-op repeat pass.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
         "Focused tests pass"
       ],
       "priority": 10,
-      "passes": true,
+      "passes": false,
       "notes": "",
       "ownedPaths": [
-        "src/mem/dream_audit.py",
-        "tests/unit/test_dream_audit.py"
+        "src/dream-audit.ts",
+        "test/unit/dream-audit.test.ts"
       ],
       "dependsOn": [
-        "US-003",
-        "US-004",
-        "US-009"
+        "US-103",
+        "US-104",
+        "US-109"
       ],
       "validationCommands": [
-        "uv run pytest tests/unit/test_dream_audit.py -q"
+        "npm run build:test && node --test .test-build/test/unit/dream-audit.test.js"
       ]
     },
     {
-      "id": "US-011",
+      "id": "US-111",
       "title": "Dreaming Stages 2 & 3 — Wiki consolidation and bounded promotion/demotion",
-      "description": "As an agent, I want Dreaming to weave verified notes into a linked wiki and keep `MEMORY.md` small by promoting high-value rules and demoting verbose details with links left behind.",
+      "description": "As an agent, I want Dreaming to weave notes into a linked Wiki and curate `MEMORY.md` by value within its hard budget.",
       "acceptanceCriteria": [
-        "`consolidate_wiki(store, dreamer) -> ConsolidateResult`: sends active notes + existing wiki pages to `dreamer.complete_json(\"consolidate\", payload)`; applies validated `pages` (`upsert` with `source_notes`/`source_events`), `archive_notes` (marks consolidated source notes `stale` ONLY after their content is represented in a cited wiki page), and `link_repairs`. Default `ScriptedDreamer` groups active notes by primary tag into `wiki/<tag>.md` pages (valid slug, `general` fallback) with `[[...]]` links between co-cited pages and citations to `note_id` + `source_events`.",
-        "`curate_context(store, dreamer) -> CurateResult`: scores candidates (`verified` status, `use_count`, recency, citation count), requests `dreamer.complete_json(\"curate\", payload)`, and validates the returned `memory_md` via `ContextManager.validate` and broken-link check before writing.",
-        "Default `ScriptedDreamer` curator deterministically renders top rules/summaries plus one-line `- [[slug]] — <summary>` pointers within `max_context_lines` and `max_context_bytes`, demoting overflow details to existing/new wiki pages so `MEMORY.md` NEVER exceeds budget even with 300+ notes.",
-        "If an external Dreamer returns over-budget `memory_md` or dangling `[[links]]`, raises `DreamerError` / `BudgetExceededError` without writing `MEMORY.md`.",
-        "Unit tests cover tag-based wiki consolidation + archival, link repair, deterministic curation of 300+ notes staying within 200 lines / 25600 bytes, and rejection of over-budget LLM output.",
-        "`uv run ruff check src tests` and `uv run pytest tests/unit/test_dream_consolidate.py tests/unit/test_dream_curate.py -q` pass.",
-        "Typecheck/lint passes (`uv run ruff check src tests`)",
+        "`consolidateWiki(store, dreamer)` validates proposed pages, pre-validates `MEMORY.md` link repairs before any `upsert`, archives notes only when represented in a citing page, and registers deterministic tag-grouped Wiki consolidation.",
+        "`curateContext(store, dreamer)` scores candidates (`verified`, `useCount`, citations, recency), sorts Wiki pointers by `(-score, slug)` using ALL notes (including archived), validates proposed Wiki page links and `MEMORY.md` budget/links before writing, and demotes overflow details to Wiki pages.",
+        "Unit tests cover consolidation + archival, descending Wiki pointer retention under tight budget, atomic over-budget repair rejection, dangling-link rejection in proposed pages, and 360-note budget safety (≤200 lines / ≤25,600 bytes).",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
         "Focused tests pass"
       ],
       "priority": 11,
-      "passes": true,
+      "passes": false,
       "notes": "",
       "ownedPaths": [
-        "src/mem/dream_consolidate.py",
-        "src/mem/dream_curate.py",
-        "tests/unit/test_dream_consolidate.py",
-        "tests/unit/test_dream_curate.py"
+        "src/dream-consolidate.ts",
+        "src/dream-curate.ts",
+        "test/unit/dream-consolidate.test.ts",
+        "test/unit/dream-curate.test.ts"
       ],
       "dependsOn": [
-        "US-005",
-        "US-006",
-        "US-009"
+        "US-105",
+        "US-106",
+        "US-109"
       ],
       "validationCommands": [
-        "uv run pytest tests/unit/test_dream_consolidate.py tests/unit/test_dream_curate.py -q"
+        "npm run build:test && node --test .test-build/test/unit/dream-consolidate.test.js .test-build/test/unit/dream-curate.test.js"
       ]
     },
     {
-      "id": "US-012",
-      "title": "Dream orchestrator with atomic staging/rollback and full `mem` CLI",
-      "description": "As a user, I want a single `mem` command suite and an atomic `mem dream` pipeline with run reports and rollback so that I can operate the memory system safely from the terminal.",
+      "id": "US-112",
+      "title": "Atomic Dream orchestrator and E2E benchmark demos",
+      "description": "As a user, I want an atomic `runDream` pipeline with rollback and reproducible demo scenarios proving cross-session learning and error correction.",
       "acceptanceCriteria": [
-        "`run_dream(store, dreamer) -> DreamRun`: snapshots current state to `snapshots/<run_id>/`, copies mutable layers to a temp staging store, runs `audit` → `consolidate` → `curate` on staging; if any stage fails validation, aborts leaving the live store untouched; if green, atomically replaces `MEMORY.md`, `notes/`, `wiki/` and writes `runs/<run_id>.json` (stages, counts, before/after `MEMORY.md`, bloat check, snapshot id).",
-        "`rollback_dream(store, run_id)` restores the snapshot and records the rollback in the run report.",
-        "`mem` CLI (`argparse`, exit code 0 on success, non-zero with stderr message on error) supports `--root PATH` (default cwd) and subcommands:",
-        "E2E subprocess test (`uv run mem ...` or `python -m mem.cli ...` in a temp dir) exercises `init` → `log` → `note add` → `dream` → `status` → `rollback` → `search`.",
-        "`uv run ruff check src tests` and `uv run pytest tests/unit/test_dream.py tests/e2e/test_cli_workflow.py -q` pass.",
-        "Typecheck/lint passes (`uv run ruff check src tests`)",
+        "`runDream(store, dreamer)` acquires `.mem/.dream.lock` via `withFileLock`, snapshots to `snapshots/<run_id>/`, runs `audit` → `consolidate` → `curate` on an isolated staging store, and atomically swaps `MEMORY.md`/`notes/`/`wiki/` + writes `runs/<run_id>.json`; any failure leaves live `.mem/` untouched.",
+        "`rollbackDream(store, runId)` restores the snapshot (rejecting double rollback) and updates the run report; `listDreamRuns(store)` returns chronological reports.",
+        "`runMtMoonDemo(root)`, `runContinualLearningDemo(root, questions = 40)`, and `runDemo(root, scenario = \"all\")` reproduce Mt. Moon correction and continual learning (25% → 85% → 100%, 327 notes, `MEMORY.md` ≤200 lines / ≤25,600 bytes, ~34 lines / ~3.4 KB).",
+        "Unit + E2E tests verify stage-failure atomicity, rollback exactness, lock contention, and both demo post-conditions.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
         "Focused tests pass"
       ],
       "priority": 12,
-      "passes": true,
+      "passes": false,
       "notes": "",
       "ownedPaths": [
-        "src/mem/dream.py",
-        "src/mem/cli.py",
-        "tests/unit/test_dream.py",
-        "tests/e2e/__init__.py",
-        "tests/e2e/test_cli_workflow.py"
+        "src/dream.ts",
+        "src/demo.ts",
+        "test/unit/dream.test.ts",
+        "test/e2e/demo.test.ts"
       ],
       "dependsOn": [
-        "US-008",
-        "US-010",
-        "US-011"
+        "US-108",
+        "US-110",
+        "US-111"
       ],
       "validationCommands": [
-        "uv run pytest tests/unit/test_dream.py tests/e2e/test_cli_workflow.py -q"
+        "npm run build:test && node --test .test-build/test/unit/dream.test.js .test-build/test/e2e/demo.test.js"
       ]
     },
     {
-      "id": "US-013",
-      "title": "E2E benchmark reproductions — Mt. Moon correction & CL-Bench continual learning",
-      "description": "As a reader of the Anthropic post, I want reproducible demo scenarios so that I can see wrong-note correction and cross-session learning work end-to-end without needing API keys.",
+      "id": "US-113",
+      "title": "Full `mem` CLI and packaged read-only Web Dashboard",
+      "description": "As a user, I want a complete `mem` CLI and `mem serve` dashboard bundled in the npm package so that I can operate and inspect memory from any terminal.",
       "acceptanceCriteria": [
-        "`run_mt_moon_demo(root: Path) -> dict` in `src/mem/demo.py`: Session 1 logs walking out of the PokeCenter at the WEST entrance of Mt. Moon, erroneously writes note \"PokeCenter is on the east side\", hits the one-way ledge 3 times; transcript records ground truth with correction metadata. Run `run_dream` with `ScriptedDreamer`; verify the note is corrected to west (status `verified`, citing the transcript), wiki reflects the corrected route, and Session 2 `session_start()` context contains no \"east side\" claim and does contain the corrected Mt. Moon route.",
-        "`run_continual_learning_demo(root: Path, questions: int = 40) -> dict`: simulates independent QA sessions with grader feedback across recurring database/rule patterns plus 300+ noisy/distinct notes; verifies that verified rules are promoted/accessible via `session_start()` + `search()`, later-session accuracy improves over the stateless baseline, and `MEMORY.md` remains within 200 lines / 25600 bytes after multiple dream rounds.",
-        "`mem demo [--scenario all|mt-moon|continual-learning] [--root PATH]` runs the scenario(s) against `.mem/` (or a fresh subdir when requested) and prints a human-readable summary + key metrics, exiting 0 only when scenario assertions hold.",
-        "E2E tests execute both scenarios and assert their post-conditions.",
-        "`uv run ruff check src tests` and `uv run pytest tests/e2e/test_mt_moon_correction.py tests/e2e/test_continual_learning.py -q` pass.",
-        "Typecheck/lint passes (`uv run ruff check src tests`)",
+        "`src/cli.ts` (`#!/usr/bin/env node`, `main(argv): Promise<number>`) implements `init`, `log`, `note add/list`, `context`, `search`, `dream`, `rollback`, `status`, `prompt`, `demo`, `serve`, and a `mcp` placeholder/dispatch (lazy `import(\"./mcp.js\")` so US-114 can add `src/mcp.ts` without editing `cli.ts`), supporting `--root` and `--json` with clean stderr errors and non-zero exit codes.",
+        "`src/web.ts` implements `createServer(store, {host = \"127.0.0.1\", port = 0})` and `serve(store, {host, port})` via `node:http`, serving root `web/index.html` via `import.meta.url` and `/api/overview|transcripts|notes|wiki|runs` with identical JSON shapes to Python, SHA-256 hash CSP + security headers, 405 on non-GET, 404 on unknown.",
+        "Unit tests verify HTTP endpoints/headers/read-only behavior; E2E subprocess tests run `node dist/cli.js` through `init → log → note add → dream → demo → status → search → rollback`.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
         "Focused tests pass"
       ],
       "priority": 13,
-      "passes": true,
+      "passes": false,
       "notes": "",
       "ownedPaths": [
-        "src/mem/demo.py",
-        "tests/e2e/test_mt_moon_correction.py",
-        "tests/e2e/test_continual_learning.py"
+        "src/cli.ts",
+        "src/web.ts",
+        "test/unit/web.test.ts",
+        "test/e2e/cli.test.ts"
       ],
       "dependsOn": [
-        "US-012"
+        "US-112"
       ],
       "validationCommands": [
-        "uv run pytest tests/e2e/test_mt_moon_correction.py tests/e2e/test_continual_learning.py -q"
+        "npm run build:test && node --test .test-build/test/unit/web.test.js .test-build/test/e2e/cli.test.js"
       ]
     },
     {
-      "id": "US-014",
-      "title": "Local read-only Web Dashboard (`mem serve`) and README",
-      "description": "As a user, I want a local browser dashboard and clear documentation so that I can visually inspect the four memory layers, `MEMORY.md` budget, wiki graph, and dream diffs.",
+      "id": "US-114",
+      "title": "Stdio MCP Server (`mem mcp`), cross-language Python↔TS tests, and bilingual README",
+      "description": "As a Kimi Code / Codex / Claude Code user, I want a native MCP server and verified Python↔TS compatibility with clear npm/npx docs so that I can adopt the TS rewrite immediately.",
       "acceptanceCriteria": [
-        "`src/mem/web.py` serves `web/index.html` at `/` and read-only JSON endpoints `/api/overview` (counts, budget, bloat warning), `/api/transcripts`, `/api/notes`, `/api/wiki` (pages + graph + dangling links), and `/api/runs` (dream reports with before/after `memory_md`) on `127.0.0.1`; non-GET requests return 405; unknown paths return 404.",
-        "`mem serve [--port 8765] [--root PATH]` starts the server; `--port 0` binds an ephemeral port and prints the actual `http://127.0.0.1:<port>` URL.",
-        "`web/index.html` is a self-contained, high-craft dashboard (clean typography, responsive layout, no external CDN dependencies) showing: (1) four-layer cards with counts, (2) `MEMORY.md` line/byte budget meters and rendered content, (3) interactive Wiki link graph (SVG/canvas) + page reader, (4) transcript timeline, and (5) Dream run list with before/after diff. All dynamic text inserted via `textContent`/DOM APIs (XSS-safe).",
-        "`tests/unit/test_web.py` uses `urllib.request` against an ephemeral server on a temp store to verify all endpoints return 200 valid JSON, POST returns 405, and `/` serves the HTML.",
-        "`README.md` explains the four layers, quickstart (`uv run mem init`, `log`, `note`, `dream`, `demo`, `serve`), LLM provider configuration, safety/rollback, and test commands.",
-        "Verify in browser using the desktop browser MCP (`mcp__desktop_browser__run`): open the running `mem serve` URL on a populated demo store and confirm all five dashboard sections render data.",
-        "`uv run ruff check src tests` and `uv run pytest -q` pass.",
-        "Typecheck/lint passes (`uv run ruff check src tests`)",
+        "`src/mcp.ts` implements the stdio JSON-RPC 2.0 MCP server (`initialize` protocol `2024-11-05`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`) exposing `mem_context`, `mem_search`, `mem_log`, `mem_note_add`, `mem_note_list`, `mem_dream`, `mem_rollback`, `mem_status`; stdout contains ONLY JSON-RPC lines.",
+        "`src/index.ts` exports all public classes, functions, and types for TS harnesses.",
+        "`test/e2e/mcp.test.ts` spawns `node dist/cli.js mcp` and verifies `initialize` → `tools/list` (8 tools) → `tools/call` (`mem_log`, `mem_note_add`, `mem_dream`, `mem_context`, `mem_search`) over stdio.",
+        "`test/e2e/compat-python.test.ts` runs `uv run --project python python -c ...` to generate a Python `.mem/` store (with notes, transcripts, wiki), verifies TS reads/hashes/dreams it, then writes a TS store and verifies Python reads it and `verify_chain` passes.",
+        "`README.md` and `README.zh-CN.md` stay concise in plain English/Chinese: npm/npx quickstart, MCP config snippets for Kimi Code (`mcp.json`), Codex, and Claude Code, keeping evaluation results and noting `python/` as the reference implementation.",
+        "Verify in browser using desktop browser MCP (`mcp__desktop_browser__run`): start TS `mem serve` on the root `.mem/` demo store and confirm all five views render.",
+        "`npm run typecheck` and `npm test` pass.",
+        "Typecheck passes (`npm run typecheck`)",
         "Focused tests pass"
       ],
       "priority": 14,
-      "passes": true,
+      "passes": false,
       "notes": "",
       "ownedPaths": [
-        "src/mem/web.py",
-        "web/index.html",
-        "tests/unit/test_web.py",
-        "README.md"
+        "src/mcp.ts",
+        "src/index.ts",
+        "test/e2e/mcp.test.ts",
+        "test/e2e/compat-python.test.ts",
+        "README.md",
+        "README.zh-CN.md"
       ],
       "dependsOn": [
-        "US-013"
+        "US-113"
       ],
       "validationCommands": [
-        "uv run pytest tests/unit/test_web.py -q",
-        "uv run pytest -q"
+        "npm test"
       ]
     }
   ]

@@ -6,22 +6,26 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 cd "$REPO_ROOT"
 
-echo "[final] 1/5 ruff lint"
-uv run ruff check src tests
+echo "[final] 1/6 TypeScript typecheck"
+npm run typecheck
 
-echo "[final] 2/5 full pytest suite (unit + e2e)"
-uv run pytest -q
+echo "[final] 2/6 Full test suite (unit + e2e + MCP + Python<->TS compatibility)"
+npm test
 
-echo "[final] 3/5 real CLI demo run (mt-moon + continual-learning)"
+echo "[final] 3/6 Production build"
+npm run build
+
+echo "[final] 4/6 Real CLI demo run (mt-moon + continual-learning)"
 DEMO_DIR="$(mktemp -d)"
 trap 'rm -rf "$DEMO_DIR"' EXIT
-uv run mem --root "$DEMO_DIR" init
-uv run mem --root "$DEMO_DIR" demo --scenario all
+node dist/cli.js --root "$DEMO_DIR" init
+node dist/cli.js --root "$DEMO_DIR" demo --scenario all
 
-echo "[final] 4/5 CLI status JSON smoke check"
-uv run mem --root "$DEMO_DIR" status --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d, dict) and d, "empty status"'
+echo "[final] 5/6 CLI status JSON + MCP stdio smoke check"
+node dist/cli.js --root "$DEMO_DIR" status --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j||typeof j!=="object")process.exit(1)})'
+node --test .test-build/test/e2e/mcp.test.js
 
-echo "[final] 5/5 all stories marked passing"
+echo "[final] 6/6 All stories marked passing"
 jq -e 'all(.userStories[]; .passes == true)' prd.json >/dev/null
 
 echo "[final] ALL CHECKS PASSED"
