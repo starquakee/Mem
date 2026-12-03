@@ -101,3 +101,15 @@ Source PRD: tasks/prd-typescript-rewrite.md
 - **Learnings for future iterations:**
   - `sessionStart()` returns snake_case `memory_md`; `recordNote`/`recordFeedback` accept both positional args and camelCase option objects.
 ---
+
+## 2026-12-03 22:35 CST - US-109
+- Implemented: `src/llm/` (`Dreamer`, `DreamerError`, `extractJson`, `buildStagePrompt`, extensible `ScriptedDreamer` with sync/async `registerDefaultHandler`, `fetch` `OpenAICompatibleDreamer` with API-key redaction, `spawnSync` `CLIDreamer`, `createDreamer`) with 103 focused tests (598 unit total).
+- Review: APPROVED at R2 (R1 fixed JSON.parse error key redaction, `command: undefined` provider override, and ENOENT-vs-timeout classification).
+- Validation:
+  - `scripts/ralph/validate.sh US-109` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/llm.test.js` -> PASS (103 passed)
+- **Learnings for future iterations:**
+  - `Dreamer.completeJson(stage, payload)` is async; `ScriptedDreamer.registerDefaultHandler(stage, fn)` accepts sync or async handlers.
+  - Mock `childProcess.spawnSync` via the default `node:child_process` import (named ESM imports ignore `t.mock.method`).
+  - `timeout` is in seconds on Dreamer constructors (Python parity); `timeoutMs` is also accepted.
+---
