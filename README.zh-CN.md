@@ -6,7 +6,7 @@
 
 新开一个会话，Agent 就忘了上次聊过什么。如果只让它往一个 Markdown 文件里记笔记，用久了会遇到两个问题：临时信息越攒越多，关键经验混在里面很难找到；某次记错的结论留在文件里，后面的会话会一直照着错做。
 
-Mem 把记忆分成两部分处理。干活时，Agent 只在 `.mem/` 里留下原始日志和简短笔记。任务收尾或空闲时跑 `mem dream`，Mem 会对照原始日志纠正记错的笔记，把零散笔记合并成带双链的 Wiki，并把最常用的规则提炼到 `MEMORY.md`。`MEMORY.md` 上限固定为 200 行或 25 KB，超出的细节自动移到 Wiki 里，只留一行链接。新会话启动时只加载 `MEMORY.md`，需要细节再查 Wiki 或搜索。
+干活时，Agent 在 `.mem/` 里留下原始日志和简短笔记。空闲时跑 `mem dream`，Mem 会对照日志纠正记错的笔记，把零散笔记合并成带双链的 Wiki，只把最常用的规则留在 `MEMORY.md`（上限 200 行或 25 KB），其余细节移到 Wiki 留一行链接。新会话先读 `MEMORY.md`，需要细节再查 Wiki。
 
 ## 实测效果
 
@@ -32,7 +32,7 @@ Agent 在会话 1 中把 Mt. Moon 入口的宝可梦中心位置错记成「在�
 
 ### 3. 日常写代码的场景
 
-比如在项目里告诉 Agent「发版时先跑数据库迁移，再滚动重启」，它会写进笔记。过几天它记错了某个命令参数，在终端里报错后又改对；跑一轮 `mem dream` 时，这条笔记会对着当时的终端日志更新成可用的命令。几个月下来攒了几百条笔记，新开会话时注入的 `MEMORY.md` 依然只有几十行。
+比如告诉 Agent「发版前先跑数据库迁移，再滚动重启」。之后它记错部署参数、在终端报错又改对，`mem dream` 会对着终端日志更新这条笔记。攒了几百条笔记后，`MEMORY.md` 依然只有几十行。
 
 ## 安装与试用
 
@@ -50,9 +50,7 @@ mem --root /tmp/mem-demo serve --port 8765
 
 浏览器打开 http://127.0.0.1:8765 ，可以查看四层记忆的数量、`MEMORY.md` 的占用情况、Wiki 关系图、原始日志，以及每次 `dream` 前后的逐行对比。
 
-## 接入方式
-
-### Kimi Code、Codex、Claude Code
+## 接入 Kimi Code、Codex、Claude Code
 
 在你的项目目录运行 `mem init`，把下面这段贴进项目的 `AGENTS.md`（Claude Code 也可以放 `CLAUDE.md`）：
 
@@ -80,35 +78,6 @@ mem dream --provider openai
 ```
 
 每次整理前都会自动备份。觉得整理结果不理想时，执行 `mem rollback <run_id>` 就能恢复到整理前的状态。
-
-### 自己的 Harness
-
-可以在三个位置调用 `mem`（命令行加 `--json`，或直接调 Python API）：
-- 会话开始：`mem context --json`，把返回的 `MEMORY.md` 拼进系统提示词。
-- 对话过程中：用 `mem log` 记录原始对话和工具结果，用 `mem search` 检索相关经验，用 `mem note add` 写笔记。原始日志是后续纠错的依据，建议完整记录。
-- 会话结束或空闲时：`mem dream --provider openai --json`。
-
-Python 示例：
-
-```python
-from pathlib import Path
-from mem.store import MemStore
-from mem.capture import SessionCapture
-from mem.search import SearchEngine
-from mem.dream import run_dream
-from mem.llm import create_dreamer
-
-store = MemStore(Path("."))
-store.init()
-cap = SessionCapture(store)
-
-bundle = cap.session_start()  # 返回 memory_md、prompt、budget、warnings
-cap.record_event("s1", "user", "message", user_msg)
-hits = SearchEngine(store).query(user_msg)
-cap.record_note("发版前先跑数据库迁移。", session_id="s1", tags=["deploy"])
-
-run_dream(store, create_dreamer("openai"))
-```
 
 ## 开发
 
