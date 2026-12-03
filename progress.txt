@@ -80,3 +80,14 @@ Source PRD: tasks/prd-typescript-rewrite.md
   - `bloatCheck()` returns `{wiki_chars, source_chars, ratio, borges_warning}` and counts chars via `Array.from(text).length`.
   - `repairLinks` accepts `Record` or `Map` and uses `Map` lookups to avoid `Object.prototype` key collisions.
 ---
+
+## 2026-12-03 22:08 CST - US-107
+- Implemented: `SearchEngine` (`query`, `tokenize`, BM25 `k1=1.5`/`b=0.75` Lucene IDF, 1-hop Wiki `0.5x` expansion, code-point tie-break & match-windowed token-budgeted snippets) with 41 focused tests (436 unit total).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-107` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/search.test.js` -> PASS (41 passed)
+- **Learnings for future iterations:**
+  - Do NOT add the `u` flag to `/[a-z0-9_]/i` when porting Python `re.ASCII` case-insensitivity (JS `iu` folds `ſ`/`K`).
+  - `SearchEngine.query(text, { limit, includeTranscripts, expandWiki, maxTokens })` returns snake_case `SearchResult[]`.
+---
