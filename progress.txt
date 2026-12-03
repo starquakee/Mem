@@ -22,3 +22,15 @@ Source PRD: tasks/prd-typescript-rewrite.md
   - Use `uv run --project python ...` or `.venv/bin/python3` with `PYTHONPATH=python/src` (macOS `/usr/bin/python3` is 3.9).
   - `canonicalJson` rejects floats/unsafe ints/non-plain objects; snake_case wire interfaces avoid mapping layers.
 ---
+
+## 2026-12-03 21:05 CST - US-102
+- Implemented: `MemStore` (`.mem/` v1 layout, schema guard, config IO), `atomicWriteText` (sibling temp + fsync + rename + mode preservation), exact staged snapshot create/restore, and `withFileLock` / `withFileLockAsync` (`wx` lockfile, PID + zombie detection via `/proc/self/stat` or `ps`, mtime heartbeat-aware stale reclaim, inode+content identity guard) with 36 focused tests.
+- Review: APPROVED at R2 (R1 fixed inode-recycle release guard, sync zombie-child reclaim, and mtime heartbeat staleness).
+- Validation:
+  - `scripts/ralph/validate.sh US-102` -> PASS (85 unit tests)
+  - `npm run build:test && node --test .test-build/test/unit/store.test.js` -> PASS (36 passed)
+- **Learnings for future iterations:**
+  - `new MemStore(root)` auto-calls `init()`; `writeConfig` uses sorted 2-space JSON + `\n` identical to Python.
+  - Prefer `withFileLockAsync` in async code (`runDream` in US-112); pass a larger `staleMs` or touch `mtimeMs` for long LLM dreams.
+  - Always pair inode checks with content comparison when releasing lockfiles.
+---
