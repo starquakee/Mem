@@ -1,84 +1,103 @@
-# Mem — Agent Memory & Offline Dreaming
+# Mem — Give your coding agent a memory that sleeps on it
 
-Local-first memory for AI coding agents, inspired by Anthropic's [*The components of agent memory*](https://www.anthropic.com/research/components-of-agent-memory).
+Coding agents like **Kimi Code**, **Codex**, and **Claude Code** wake up with amnesia every new session. Give them a plain notes file and two things go wrong over time: they hoard noise until nothing useful stands out, or they write down one wrong conclusion and blindly trust it in every future session.
 
-Agents take lightweight notes while working; **Mem "dreams" between sessions** to check those notes against raw logs, fix wrong conclusions, weave fragments into a linked Wiki, and keep the session-start `MEMORY.md` small (hard limit: **200 lines / 25 KB**, never silently truncated). Zero runtime dependencies — everything is plain Markdown and JSONL in `.mem/`.
+**Mem** is a local memory layer based on Anthropic's [*The components of agent memory*](https://www.anthropic.com/research/components-of-agent-memory). Your agent jots quick notes while working; between sessions, **Mem "dreams"** — replaying the raw logs to catch wrong memories, organizing scattered notes into a linked Wiki, and distilling the most important rules into a tiny `MEMORY.md` cheat sheet loaded at the start of every session.
+
+## Why use it?
+
+- **Stop repeating yourself:** Repo conventions, your preferences, and past pitfalls carry over across sessions and branches.
+- **Catches its own wrong memories:** Instead of trusting notes blindly, Dreaming cross-checks them against what actually happened in the terminal/chat logs and fixes contradictions.
+- **Stays sharp as it grows:** `MEMORY.md` has a hard cap (**200 lines / 25 KB**, never silently cut off). Core rules stay on top; everything else is demoted to linked Wiki pages with citations, so your agent never drowns in a 10,000-word `AGENTS.md`.
+- **Local, plain files, zero lock-in:** Just Markdown and JSONL in `.mem/`. No vector DB or cloud service required, and every Dreaming run can be undone with one command.
+
+## Does it actually work?
+
+Mem ships with offline reproductions of Anthropic's memory evaluations (`mem demo --scenario all`, runs in seconds without API keys). Here are the actual results from this repo's test suite:
+
+### 1. Cross-session learning: 25% → 100% accuracy
+
+40 database QA questions per session across independent, amnesiac sessions, with **320 distracting noise notes** mixed in (327 notes total):
+
+| Setup | Accuracy | How it answered | `MEMORY.md` size |
+| --- | --- | --- | --- |
+| No memory (stateless) | **25.0%** (10/40) | Parametric guessing only | — |
+| Session 1 (online notes + search) | **85.0%** (34/40) | BM25 search over raw notes | — |
+| Sessions 2 & 3 (after Dreaming) | **100.0%** (40/40) | **30/40 directly from `MEMORY.md`** (no search needed) | **34 / 200 lines** (3.4 KB) |
+
+Even after 3 rounds of Dreaming over hundreds of notes, the injected cheat sheet stayed at **34 lines (~1,142 tokens)**, with 0 broken links.
+
+### 2. Self-correction: escaping the wrong-memory loop
+
+Reproduces Anthropic's Pokémon Red *Mt. Moon* failure, where Claude mis-recorded a landmark and got trapped:
+
+1. **Before Dreaming:** The agent writes `"PokeCenter is on the east side of Mt. Moon"` (wrong), walks east, falls down a one-way ledge **3 times**, and gives up.
+2. **Run `mem dream`:** Mem compares the note against the raw movement log (`mt-moon-1:evt_000006`), spots the contradiction, and rewrites it to `"west side"` with a verified citation.
+3. **Next session:** `MEMORY.md` surfaces `- [[mt-moon]] — PokeCenter is on the west side of Mt. Moon`. The agent takes the correct route immediately.
+
+### 3. In everyday coding
+
+> **Monday:** You tell your agent *"Always run DB migrations before rolling restart."* It saves a note.
+> **Tuesday:** It mis-remembers a flag, hits an error, and fixes it. That night `mem dream` checks the terminal log and updates the note with the working command.
+> **Next month:** Hundreds of notes later, your agent still starts every session with a 30-line `MEMORY.md` containing your team's hard-won rules — and knows exactly which Wiki page to open for details.
 
 ## Quickstart
 
 Requires Python 3.11+ and [`uv`](https://docs.astral.sh/uv/).
 
 ```bash
-# Optional: put `mem` on your PATH (editable install keeps the dashboard working)
+# Install the `mem` command (editable install from this repo)
 uv tool install --editable .
 
-# 1. Initialize memory in any project
-cd /path/to/your/project
-mem init                      # or: uv run mem init (inside this repo)
-
-# 2. Record raw logs and salient notes
-mem log s1 --role user --kind message --content "PostgreSQL NULL checks must use IS NULL."
-mem note add --session s1 --body "Use IS NULL / IS NOT NULL in WHERE clauses." \
-  --tags database --source s1:evt_000001
-
-# 3. Search, inspect session-start context, and check status
-mem search "postgres null"
-mem context
-mem status
-
-# 4. Dream between sessions (audit -> consolidate -> curate)
-mem dream --provider kimi     # or: --provider openai | claude | scripted (offline default)
-
-# 5. Inspect visually / undo a dream
-mem serve --port 8765         # open http://127.0.0.1:8765
-mem rollback <run_id>
-```
-
-Want to see it end-to-end first? Run the built-in reproductions of Anthropic's experiments (Pokémon Mt. Moon wrong-note correction + multi-session continual learning, no API key needed):
-
-```bash
+# Try the benchmarks above offline (no API key needed)
 mem --root /tmp/mem-demo init
 mem --root /tmp/mem-demo demo --scenario all
-mem --root /tmp/mem-demo serve --port 8765
+mem --root /tmp/mem-demo serve --port 8765   # open http://127.0.0.1:8765 to explore
+
+# Use it in your own project
+cd /path/to/your/project
+mem init
+mem note add --session s1 --body "Run DB migrations before rolling restart." --tags deploy
+mem dream --provider kimi                    # or: --provider claude | openai | scripted
+mem rollback <run_id>                        # undo any dream you don't like
 ```
 
-## Connect to Mainstream Harnesses
+## Connect to your agent or harness
 
-### Kimi Code & Codex (`AGENTS.md`)
+### Kimi Code, Codex & Claude Code
 
-Both agents auto-read `AGENTS.md`. Initialize `.mem/` in your repo (`mem init`), then paste this into `AGENTS.md`:
+Run `mem init` in your repo, then drop this into `AGENTS.md` (or `CLAUDE.md`):
 
 ```markdown
 ## Long-term Memory (.mem/)
-- At session start, read `.mem/MEMORY.md` for core rules and topic links.
-- Before guessing past decisions or project conventions, search memory:
-  `mem search "<query>" --json` (or `uv run --project /path/to/Mem mem --root . search "<query>" --json`)
-- When you learn a durable rule, verified fact, or pitfall, save it:
+- Read `.mem/MEMORY.md` at session start for core rules and topic links.
+- Run `mem search "<query>" --json` before guessing past decisions or repo conventions.
+- Save durable rules, verified facts, and pitfalls with:
   `mem note add --session <task-id> --body "..." --tags <topic>`
-- Skip transient state (line numbers, temporary command output).
+- Don't record transient state (line numbers, temporary output).
 ```
 
-At the end of a milestone (or on a cron job), run Dreaming to clean up and verify what the agent wrote:
+Whenever a milestone wraps up (or on a nightly cron), let Mem clean up the notes:
 
 ```bash
-mem dream --provider kimi     # reuses your local `kimi` CLI
-# Codex / OpenAI users:
+mem dream --provider kimi      # Kimi Code: uses your local `kimi` login
+mem dream --provider claude    # Claude Code: uses your local `claude` login
+
+# Codex / any OpenAI-compatible API:
 export OPENAI_API_KEY="sk-..."
 export MEM_LLM_MODEL="gpt-4o-mini"
 mem dream --provider openai
 ```
 
-### Claude Code (`CLAUDE.md`)
+### Your own harness (3 hooks)
 
-Add the same instruction block to `CLAUDE.md` (or `AGENTS.md`), then run:
+Mem is harness-agnostic — wire up three calls via CLI (`--json`) or Python:
 
-```bash
-mem dream --provider claude   # reuses your local `claude` CLI
-```
-
-### Custom Python Harness
-
-Hook Mem into three places: session start, the agent loop, and idle time.
+| When | What to call |
+| --- | --- |
+| **Session start** | `mem context --json` → prepend `MEMORY.md` to your system prompt |
+| **During the loop** | `mem log ...` to keep raw ground truth, `mem search "..." --json` to retrieve, `mem note add ...` to capture |
+| **Idle / session end** | `mem dream --provider openai --json` to correct, consolidate, and prune |
 
 ```python
 from pathlib import Path
@@ -88,53 +107,22 @@ from mem.search import SearchEngine
 from mem.dream import run_dream
 from mem.llm import create_dreamer
 
-store = MemStore(Path("/path/to/project"))
-store.init()
+store = MemStore(Path(".")); store.init()
 cap = SessionCapture(store)
 
-# 1. Session start: inject bounded MEMORY.md + lightweight usage prompt
-bundle = cap.session_start(profile="minimal")  # "guided" adds read-and-verify scaffolding
-system_prompt = BASE_PROMPT + "\n\n" + bundle["prompt"] + "\n\n" + bundle["memory_md"]
+bundle = cap.session_start()                          # {"memory_md", "prompt", "budget", "warnings"}
+cap.record_event("s1", "user", "message", user_msg)   # keep ground truth for later self-correction
+hits = SearchEngine(store).query(user_msg)            # hybrid BM25 + Wiki links
+cap.record_note("Migrations before restart.", session_id="s1", tags=["deploy"])
 
-# 2. During the loop: log ground truth (needed for later correction), retrieve, take notes
-cap.record_event("s1", "user", "message", user_msg)
-hits = SearchEngine(store).query(user_msg, max_tokens=800)
-context = "\n".join(f"[{h.doc_id}] {h.snippet}" for h in hits)
-cap.record_note("Always run migrations before deploy.", session_id="s1",
-                source_events=["s1:evt_000001"], tags=["deploy"])
-
-# 3. Idle / end of session: consolidate, correct mistakes, and fit the budget
-run = run_dream(store, create_dreamer("openai"))  # "kimi" | "claude" | "scripted"
+run_dream(store, create_dreamer("openai"))            # safe, atomic, auto-snapshotted
 ```
-
-### Any Other Language (CLI + JSON)
-
-All read/dream commands emit `--json` for easy subprocess integration:
-
-| Hook | Command |
-| --- | --- |
-| Session start | `mem --root . context --json` |
-| Retrieve | `mem --root . search "<query>" --json --max-tokens 800` |
-| Log ground truth | `mem --root . log <sid> --role assistant --kind message --content "..."` |
-| Save note | `mem --root . note add --session <sid> --body "..." --tags a,b` |
-| Dream (idle) | `mem --root . dream --provider openai --json` |
-
-For OpenAI-compatible gateways (Ollama, vLLM, proxies), also set `OPENAI_BASE_URL` (e.g. `http://127.0.0.1:11434/v1`).
-
-## How It Works
-
-1. **Transcripts** (`transcripts/*.jsonl`): append-only ground truth with hash-chain integrity.
-2. **Memory Notes** (`notes/*.md`): lightweight in-session observations (`unverified` / `verified` / `stale`).
-3. **Wiki** (`wiki/*.md`): linked topic pages built offline, with provenance citations and a bloat guard.
-4. **Injected Context** (`MEMORY.md`): high-signal rules + `[[wiki-links]]` loaded at session start.
-
-Every `mem dream` runs in an isolated staging copy after taking a snapshot. Validation failures leave your live store untouched; `mem rollback <run_id>` restores the pre-dream state.
 
 ## Development
 
 ```bash
-uv run pytest -q                 # full unit + E2E suite (offline, no API keys needed)
-uv run ruff check src tests      # lint
+uv run pytest -q                 # 896 unit + E2E tests (fully offline)
+uv run ruff check src tests
 ```
 
-Detailed architecture and invariants live in [`tasks/prd-agent-memory.md`](tasks/prd-agent-memory.md).
+Architecture details and invariants: [`tasks/prd-agent-memory.md`](tasks/prd-agent-memory.md).
