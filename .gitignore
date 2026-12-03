@@ -9,3 +9,6 @@ build/
 dist/
 .mem/
 .DS_Store
+node_modules/
+.test-build/
+*.tsbuildinfo

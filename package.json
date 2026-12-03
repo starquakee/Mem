@@ -1,0 +1,27 @@
+{
+  "name": "agent-mem",
+  "version": "0.2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "mem": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "web"
+  ],
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.test.json",
+    "build": "tsc -p tsconfig.json",
+    "build:test": "tsc -p tsconfig.test.json",
+    "test:unit": "npm run build:test && node --test \".test-build/test/unit/**/*.test.js\"",
+    "test": "npm run build:test && node --test \".test-build/test/**/*.test.js\""
+  }
+}
