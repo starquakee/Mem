@@ -34,19 +34,19 @@ Once published to npm, use `npx -y agent-mem <command>` in place of `mem <comman
 
 ## MCP server (`mem mcp`)
 
-Run `mem init` in your project first. `mem mcp` speaks newline-delimited JSON-RPC 2.0 over stdio and exposes 8 tools: `mem_context`, `mem_search`, `mem_log`, `mem_note_add`, `mem_note_list`, `mem_dream`, `mem_rollback`, and `mem_status`.
+Run `mem init` in your project first. `mem mcp` speaks newline-delimited JSON-RPC 2.0 over stdio, exposes 11 tools (`mem_context`, `mem_search`, `mem_log`, `mem_note_add`, `mem_note_list`, `mem_feedback`, `mem_wiki_read`, `mem_wiki_list`, `mem_dream`, `mem_rollback`, and `mem_status`), and serves MCP resources (`mem://memory` and `mem://wiki/<slug>`).
 
-By default the server uses the client's working directory as the project root. To pin a specific project, insert `"--root", "/path/to/project"` before `"mcp"` in `args`.
+By default the server uses the client's working directory and the offline `scripted` dreamer. Insert `"--root", "/path/to/project"` before `"mcp"` to pin a project, or pass `--provider <kimi|claude|openai>` after `"mcp"` to set the default Dreamer backend.
 
 ### Kimi Code
 
 Add to `~/.kimi-code/mcp.json`:
 
 ```json
-{"mcpServers": {"mem": {"command": "node", "args": ["/path/to/Mem/dist/cli.js", "mcp"]}}}
+{"mcpServers": {"mem": {"command": "node", "args": ["/path/to/Mem/dist/cli.js", "mcp", "--provider", "kimi"]}}}
 ```
 
-After npm publishing, you can use `"command": "npx", "args": ["-y", "agent-mem", "mcp"]` instead.
+After npm publishing, you can use `"command": "npx", "args": ["-y", "agent-mem", "mcp", "--provider", "kimi"]` instead.
 
 ### Codex
 
@@ -55,7 +55,7 @@ Add to `~/.codex/config.toml`:
 ```toml
 [mcp_servers.mem]
 command = "node"
-args = ["/path/to/Mem/dist/cli.js", "mcp"]
+args = ["/path/to/Mem/dist/cli.js", "mcp", "--provider", "openai"]
 ```
 
 ### Claude Code
@@ -63,24 +63,24 @@ args = ["/path/to/Mem/dist/cli.js", "mcp"]
 Register via the CLI:
 
 ```bash
-claude mcp add mem -- node /path/to/Mem/dist/cli.js mcp
+claude mcp add mem -- node /path/to/Mem/dist/cli.js mcp --provider claude
 ```
 
 Or commit a project-scoped `.mcp.json`:
 
 ```json
-{"mcpServers": {"mem": {"command": "node", "args": ["/path/to/Mem/dist/cli.js", "mcp"]}}}
+{"mcpServers": {"mem": {"command": "node", "args": ["/path/to/Mem/dist/cli.js", "mcp", "--provider", "claude"]}}}
 ```
 
 ## CLI and Dreaming
 
-Every command accepts `--root <path>`, and non-`serve` commands accept `--json`:
+Every command accepts `--root <path>`, and non-`serve` commands accept `--json`. `mem search` excludes archived `stale` notes by default; pass `--include-stale` to include them.
 
 ```bash
 mem init
 mem log <session> --role user --kind message --content "..."
 mem note add --session <session> --body "..." --tags <topic>
-mem search "<query>"
+mem search "<query>"                  # add --include-stale to include archived notes
 mem context
 mem status
 ```

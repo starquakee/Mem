@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Sync Python reference environment
+        run: uv sync --project python
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Run full test suite
+        run: npm test
+
+      - name: CLI demo smoke check
+        run: |
+          DEMO_DIR="$(mktemp -d)"
+          trap 'rm -rf "$DEMO_DIR"' EXIT
+          node dist/cli.js --root "$DEMO_DIR" init
+          node dist/cli.js --root "$DEMO_DIR" demo --scenario all
+          node dist/cli.js --root "$DEMO_DIR" status --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j||typeof j!=="object")process.exit(1)})'

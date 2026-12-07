@@ -34,19 +34,19 @@ node dist/cli.js --root /tmp/mem-demo serve --port 8765
 
 ## MCP 服务（`mem mcp`）
 
-先在项目目录运行 `mem init`。`mem mcp` 通过标准输入输出收发按行分隔的 JSON-RPC 2.0 消息，提供 8 个工具：`mem_context`、`mem_search`、`mem_log`、`mem_note_add`、`mem_note_list`、`mem_dream`、`mem_rollback`、`mem_status`。
+先在项目目录运行 `mem init`。`mem mcp` 通过标准输入输出收发按行分隔的 JSON-RPC 2.0 消息，提供 11 个工具（`mem_context`、`mem_search`、`mem_log`、`mem_note_add`、`mem_note_list`、`mem_feedback`、`mem_wiki_read`、`mem_wiki_list`、`mem_dream`、`mem_rollback`、`mem_status`）以及 MCP 资源（`mem://memory` 和 `mem://wiki/<slug>`）。
 
-服务默认使用客户端的工作目录作为项目根目录。需要固定到某个项目时，在 `args` 的 `"mcp"` 前面加上 `"--root", "/path/to/project"`。
+服务默认使用客户端的工作目录和离线 `scripted` 后端。需要固定项目时，在 `args` 的 `"mcp"` 前加上 `"--root", "/path/to/project"`；在 `"mcp"` 后加上 `--provider <kimi|claude|openai>` 可指定默认的离线整理后端。
 
 ### Kimi Code
 
 写入 `~/.kimi-code/mcp.json`：
 
 ```json
-{"mcpServers": {"mem": {"command": "node", "args": ["/path/to/Mem/dist/cli.js", "mcp"]}}}
+{"mcpServers": {"mem": {"command": "node", "args": ["/path/to/Mem/dist/cli.js", "mcp", "--provider", "kimi"]}}}
 ```
 
-发布到 npm 后，也可以改成 `"command": "npx", "args": ["-y", "agent-mem", "mcp"]`。
+发布到 npm 后，也可以改成 `"command": "npx", "args": ["-y", "agent-mem", "mcp", "--provider", "kimi"]`。
 
 ### Codex
 
@@ -55,7 +55,7 @@ node dist/cli.js --root /tmp/mem-demo serve --port 8765
 ```toml
 [mcp_servers.mem]
 command = "node"
-args = ["/path/to/Mem/dist/cli.js", "mcp"]
+args = ["/path/to/Mem/dist/cli.js", "mcp", "--provider", "openai"]
 ```
 
 ### Claude Code
@@ -63,24 +63,24 @@ args = ["/path/to/Mem/dist/cli.js", "mcp"]
 用命令行注册：
 
 ```bash
-claude mcp add mem -- node /path/to/Mem/dist/cli.js mcp
+claude mcp add mem -- node /path/to/Mem/dist/cli.js mcp --provider claude
 ```
 
 或者在项目里提交 `.mcp.json`：
 
 ```json
-{"mcpServers": {"mem": {"command": "node", "args": ["/path/to/Mem/dist/cli.js", "mcp"]}}}
+{"mcpServers": {"mem": {"command": "node", "args": ["/path/to/Mem/dist/cli.js", "mcp", "--provider", "claude"]}}}
 ```
 
 ## 命令行与离线整理
 
-所有命令都支持 `--root <路径>`，除 `serve` 外的命令支持 `--json`：
+所有命令都支持 `--root <路径>`，除 `serve` 外的命令支持 `--json`。`mem search` 默认过滤已归档的 `stale` 笔记，加上 `--include-stale` 可一并检索。
 
 ```bash
 mem init
 mem log <会话名> --role user --kind message --content "..."
 mem note add --session <会话名> --body "..." --tags <主题>
-mem search "<关键词>"
+mem search "<关键词>"                 # 加上 --include-stale 可包含已归档笔记
 mem context
 mem status
 ```

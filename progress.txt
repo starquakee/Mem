@@ -51,3 +51,12 @@ Source PRD: tasks/prd-production-hardening.md
   - `node --test .test-build/test/unit/web.test.js` -> PASS (9/9)
   - Live desktop browser verification -> PASS
 ---
+
+## 2026-12-07 18:15 CST - US-206
+- Implemented: MIT `LICENSE`, complete npm metadata in `package.json` (`dependencies: {}` preserved, `files` includes `LICENSE`/`README.md`), GitHub Actions `.github/workflows/ci.yml` (Node 22 + `uv` Python 3.12 parity + CLI demo smoke), and synced concise bilingual READMEs (107 lines each, 11 MCP tools, MCP resources, `--provider`, `--include-stale`).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-206` -> PASS (784 unit tests)
+  - `npm test` -> PASS (806/806 tests across 96 suites)
+  - `npm run build` -> PASS
+---

@@ -152,7 +152,7 @@
         "Full `npm run typecheck`, `npm test`, `npm run build`, and `scripts/ralph/final-validation.sh` pass."
       ],
       "priority": 6,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "ownedPaths": [
         "package.json",

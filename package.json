@@ -1,6 +1,28 @@
 {
   "name": "agent-mem",
   "version": "0.2.0",
+  "description": "Local-first 4-layer agent memory and offline Dreaming engine with MCP server for coding agents",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/starquakee/Mem.git"
+  },
+  "homepage": "https://github.com/starquakee/Mem#readme",
+  "bugs": {
+    "url": "https://github.com/starquakee/Mem/issues"
+  },
+  "keywords": [
+    "agent-memory",
+    "mcp",
+    "llm",
+    "coding-agent",
+    "dreaming",
+    "wiki",
+    "bm25",
+    "claude-code",
+    "codex",
+    "kimi-code"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -19,7 +41,9 @@
   },
   "files": [
     "dist",
-    "web"
+    "web",
+    "LICENSE",
+    "README.md"
   ],
   "dependencies": {},
   "devDependencies": {
