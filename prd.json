@@ -102,7 +102,7 @@
         "Typecheck and focused tests pass."
       ],
       "priority": 4,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "ownedPaths": [
         "src/mcp.ts",

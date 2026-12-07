@@ -204,7 +204,17 @@ const COMMAND_SPECS: Readonly<Record<CommandName, CommandSpec>> = {
   mcp: {
     name: "mcp",
     summary: "Run the MCP stdio JSON-RPC server",
-    options: [],
+    options: [
+      {
+        flag: "--provider",
+        key: "provider",
+        type: "string",
+        defaultValue: "scripted",
+        choices: DREAM_PROVIDERS,
+        metavar: "NAME",
+        summary: "Default Dreamer backend for mem_dream (default: scripted)",
+      },
+    ],
   },
 };
 
@@ -907,13 +917,13 @@ async function dispatch(invocation: ParsedInvocation, store: MemStore): Promise<
       const mcpModule = (await import(mcpSpecifier)) as {
         runMcpServer?: (
           store: MemStore,
-          options?: Record<string, never>,
+          options?: { provider?: string },
         ) => Promise<number | void> | number | void;
       };
       if (typeof mcpModule.runMcpServer !== "function") {
         throw new Error("MCP server module ./mcp.js must export runMcpServer(store)");
       }
-      const code = await mcpModule.runMcpServer(store);
+      const code = await mcpModule.runMcpServer(store, { provider: String(values.provider) });
       return typeof code === "number" ? code : 0;
     }
   }

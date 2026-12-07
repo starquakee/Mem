@@ -8,6 +8,7 @@ import { before, describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { MemStore } from "../../src/store.js";
+import { WikiStore } from "../../src/wiki.js";
 import {
   MCP_PROTOCOL_VERSION,
   MCP_SERVER_NAME,
@@ -27,6 +28,9 @@ const EXPECTED_TOOLS = [
   "mem_dream",
   "mem_rollback",
   "mem_status",
+  "mem_wiki_read",
+  "mem_wiki_list",
+  "mem_feedback",
 ] as const;
 
 interface JsonRpcFrame {
@@ -53,9 +57,19 @@ class StdioMcpClient {
   private readonly waiters = new Map<string | number, (frame: JsonRpcFrame) => void>();
   private readonly exitPromise: Promise<number | null>;
 
-  constructor(root: string) {
-    this.proc = spawn(process.execPath, [CLI_PATH, "--root", root, "mcp"], {
+  constructor(
+    root: string,
+    options: { args?: readonly string[]; env?: Record<string, string | undefined> } = {},
+  ) {
+    const env: Record<string, string | undefined> = { ...process.env, ...options.env };
+    for (const [key, value] of Object.entries(options.env ?? {})) {
+      if (value === undefined) {
+        delete env[key];
+      }
+    }
+    this.proc = spawn(process.execPath, [CLI_PATH, "--root", root, "mcp", ...(options.args ?? [])], {
       cwd: root,
+      env: env as Record<string, string>,
       stdio: ["pipe", "pipe", "pipe"],
     });
     this.proc.stdout.setEncoding("utf8");
@@ -175,7 +189,7 @@ before(() => {
 });
 
 describe("mem mcp stdio JSON-RPC server", () => {
-  it("completes initialize -> initialized -> tools/list -> all 8 tools over line-delimited stdio", async (t) => {
+  it("completes initialize -> initialized -> tools/list -> all 11 tools over line-delimited stdio", async (t) => {
     const root = makeTempDir(t);
     const client = new StdioMcpClient(root);
     t.after(() => {
@@ -191,7 +205,7 @@ describe("mem mcp stdio JSON-RPC server", () => {
     });
     assert.deepEqual(init.result, {
       protocolVersion: "2024-11-05",
-      capabilities: { tools: {} },
+      capabilities: { tools: {}, resources: {} },
       serverInfo: { name: "agent-mem", version: "0.2.0" },
     });
 
@@ -246,10 +260,36 @@ describe("mem mcp stdio JSON-RPC server", () => {
     assert.match(added.data.id, /^note-\d{8}-[0-9a-f]{6}$/);
     assert.equal(added.data.status, "unverified");
 
+    const secondNote = await client.callTool("mem_note_add", {
+      session_id: "sess-mcp",
+      body: "Buy Repels before entering Mt. Moon.",
+      tags: ["items"],
+      source_events: ["sess-mcp:evt_000001"],
+    });
+    assert.equal(secondNote.isError, false);
+
+    const feedbackOk = await client.callTool("mem_feedback", {
+      session_id: "sess-mcp",
+      content: "Confirmed Repel advice works",
+      correct: true,
+      note_ids: [secondNote.data.id],
+    });
+    assert.equal(feedbackOk.isError, false, feedbackOk.text);
+    assert.equal(feedbackOk.data.correct, true);
+    assert.equal(feedbackOk.data.event.role, "user");
+    assert.equal(feedbackOk.data.event.kind, "feedback");
+    assert.equal(feedbackOk.data.updated_notes.length, 1);
+    assert.equal(feedbackOk.data.updated_notes[0].id, secondNote.data.id);
+    assert.equal(feedbackOk.data.updated_notes[0].status, "verified");
+    assert.ok(
+      feedbackOk.data.updated_notes[0].source_events.includes(`sess-mcp:${feedbackOk.data.event.id}`),
+    );
+
     const unverified = await client.callTool("mem_note_list", { status: "unverified" });
     assert.equal(unverified.data.length, 1);
     const verifiedOnly = await client.callTool("mem_note_list", { status: "verified" });
-    assert.deepEqual(verifiedOnly.data, []);
+    assert.equal(verifiedOnly.data.length, 1);
+    assert.equal(verifiedOnly.data[0].id, secondNote.data.id);
 
     const dream = await client.callTool("mem_dream", { provider: "scripted" });
     assert.equal(dream.isError, false, dream.text);
@@ -259,7 +299,39 @@ describe("mem mcp stdio JSON-RPC server", () => {
       ["audit", "consolidate", "curate"],
     );
     assert.equal(dream.data.counts.notes_corrected, 1);
-    assert.equal(dream.data.counts.wiki_pages, 1);
+    assert.equal(dream.data.counts.wiki_pages, 2);
+
+    const wikiList = await client.callTool("mem_wiki_list");
+    assert.equal(wikiList.isError, false, wikiList.text);
+    assert.deepEqual(
+      wikiList.data.pages.map((page: { slug: string }) => page.slug),
+      ["items", "pokemon"],
+    );
+    for (const page of wikiList.data.pages as Array<{
+      slug: string;
+      title: string;
+      summary: string;
+      link_count: number;
+      source_notes_count: number;
+      updated_at: string;
+    }>) {
+      assert.equal(typeof page.title, "string");
+      assert.ok(page.summary.length > 0);
+      assert.equal(typeof page.link_count, "number");
+      assert.equal(page.source_notes_count, 1);
+      assert.equal(typeof page.updated_at, "string");
+    }
+    assert.deepEqual(wikiList.data.dangling_links, []);
+    assert.equal(typeof wikiList.data.bloat_check.ratio, "number");
+
+    const wikiRead = await client.callTool("mem_wiki_read", { slug: "pokemon" });
+    assert.equal(wikiRead.isError, false, wikiRead.text);
+    assert.equal(wikiRead.data.slug, "pokemon");
+    assert.match(wikiRead.data.body, /west side/);
+    assert.deepEqual(wikiRead.data.source_notes, [added.data.id]);
+    assert.ok(Array.isArray(wikiRead.data.source_events));
+    assert.deepEqual(wikiRead.data.links, ["items"]);
+    assert.equal(typeof wikiRead.data.updated_at, "string");
 
     const context = await client.callTool("mem_context");
     assert.equal(context.isError, false);
@@ -268,10 +340,22 @@ describe("mem mcp stdio JSON-RPC server", () => {
     assert.equal(context.data.budget.within_budget, true);
     assert.deepEqual(context.data.warnings, []);
 
-    const search = await client.callTool("mem_search", { query: "PokeCenter west" });
-    assert.equal(search.isError, false);
-    assert.ok(search.data.length > 0);
-    assert.ok(search.data.some((hit: { doc_id: string }) => hit.doc_id.startsWith("wiki:")));
+    const searchDefault = await client.callTool("mem_search", { query: "PokeCenter west" });
+    assert.equal(searchDefault.isError, false);
+    assert.deepEqual(
+      searchDefault.data.map((hit: { doc_id: string }) => hit.doc_id),
+      ["wiki:pokemon", "wiki:items"],
+    );
+
+    const searchIncludeStale = await client.callTool("mem_search", {
+      query: "PokeCenter west",
+      include_stale: true,
+    });
+    assert.equal(searchIncludeStale.isError, false);
+    assert.deepEqual(
+      new Set(searchIncludeStale.data.map((hit: { doc_id: string }) => hit.doc_id)),
+      new Set(["wiki:pokemon", "wiki:items", `note:${added.data.id}`]),
+    );
 
     const searchTx = await client.callTool("mem_search", {
       query: "PokeCenter",
@@ -297,7 +381,7 @@ describe("mem mcp stdio JSON-RPC server", () => {
     assert.ok(!responseIds.includes(null), "notifications must never receive responses");
     assert.deepEqual(
       [...responseIds].sort((a, b) => Number(a) - Number(b)),
-      Array.from({ length: 15 }, (_, i) => i + 1),
+      Array.from({ length: 20 }, (_, i) => i + 1),
     );
   });
 
@@ -479,6 +563,211 @@ describe("mem mcp stdio JSON-RPC server", () => {
     assert.equal(err, "");
     assert.equal(stdin.listenerCount("data"), 0);
     assert.equal(stdin.listenerCount("end"), 0);
-    assert.equal(MCP_TOOLS.length, 8);
+    assert.equal(MCP_TOOLS.length, 11);
+    await assert.rejects(
+      runMcpServer(store, { provider: "invalid", stdin: new PassThrough(), stdout: new PassThrough() }),
+      /provider must be one of/,
+    );
+  });
+
+  it("exposes MCP resources/list and resources/read for MEMORY.md and wiki pages, plus wiki/feedback edge cases", async (t) => {
+    const root = makeTempDir(t);
+    const store = new MemStore(root);
+    const wiki = new WikiStore(store);
+    wiki.upsert({
+      slug: "zebra-guide",
+      title: "Zebra Guide",
+      body: "# Zebra Guide\n\nFollow [[alpha-rules]] and check [[missing-page]].",
+      sourceNotes: [],
+      sourceEvents: [],
+    });
+    wiki.upsert({
+      slug: "alpha-rules",
+      title: "Alpha Rules",
+      body: "# Alpha Rules\n\nAlways verify before promoting.",
+      sourceNotes: [],
+      sourceEvents: [],
+    });
+
+    const client = new StdioMcpClient(root);
+    t.after(() => {
+      if (client.proc.exitCode === null && client.proc.signalCode === null) {
+        client.proc.kill("SIGKILL");
+      }
+    });
+
+    await client.request("initialize", { protocolVersion: "2024-11-05" });
+    client.notify("notifications/initialized");
+
+    const listed = await client.request("resources/list");
+    assert.equal(listed.error, undefined);
+    assert.deepEqual(listed.result.resources, [
+      {
+        uri: "mem://memory",
+        name: "MEMORY.md",
+        description: "Bounded session-start memory index",
+        mimeType: "text/markdown",
+      },
+      {
+        uri: "mem://wiki/alpha-rules",
+        name: "Alpha Rules",
+        description: "Always verify before promoting.",
+        mimeType: "text/markdown",
+      },
+      {
+        uri: "mem://wiki/zebra-guide",
+        name: "Zebra Guide",
+        description: "Follow [[alpha-rules]] and check [[missing-page]].",
+        mimeType: "text/markdown",
+      },
+    ]);
+
+    const readMemory = await client.request("resources/read", { uri: "mem://memory" });
+    assert.equal(readMemory.error, undefined);
+    assert.deepEqual(readMemory.result, {
+      contents: [
+        {
+          uri: "mem://memory",
+          mimeType: "text/markdown",
+          text: "# Memory Index\n",
+        },
+      ],
+    });
+
+    const readWiki = await client.request("resources/read", { uri: "mem://wiki/zebra-guide" });
+    assert.equal(readWiki.error, undefined);
+    assert.deepEqual(readWiki.result, {
+      contents: [
+        {
+          uri: "mem://wiki/zebra-guide",
+          mimeType: "text/markdown",
+          text: "# Zebra Guide\n\nFollow [[alpha-rules]] and check [[missing-page]].",
+        },
+      ],
+    });
+
+    for (const badUri of [
+      "mem://unknown",
+      "mem://wiki/nonexistent",
+      "mem://wiki/index",
+      "mem://wiki/../escape",
+      "mem://wiki/",
+    ]) {
+      const missing = await client.request("resources/read", { uri: badUri });
+      assert.equal(missing.error?.code, -32002, `expected -32002 for ${badUri}`);
+      assert.equal(missing.error?.message, `Resource not found: ${badUri}`);
+    }
+
+    const badReadParams = await client.request("resources/read", {});
+    assert.equal(badReadParams.error?.code, -32602);
+    const badListParams = await client.request("resources/list", "not-an-object");
+    assert.equal(badListParams.error?.code, -32602);
+
+    const wikiList = await client.callTool("mem_wiki_list");
+    assert.equal(wikiList.isError, false);
+    assert.deepEqual(
+      wikiList.data.pages.map((p: { slug: string; link_count: number }) => [p.slug, p.link_count]),
+      [
+        ["alpha-rules", 0],
+        ["zebra-guide", 2],
+      ],
+    );
+    assert.deepEqual(wikiList.data.dangling_links, [
+      { source: "zebra-guide", target: "missing-page" },
+    ]);
+
+    const zebraRead = await client.callTool("mem_wiki_read", { slug: "zebra-guide" });
+    assert.equal(zebraRead.isError, false);
+    assert.deepEqual(zebraRead.data.links, ["alpha-rules", "missing-page"]);
+
+    for (const badSlug of ["nonexistent", "index", "../escape"]) {
+      const errRes = await client.callTool("mem_wiki_read", { slug: badSlug });
+      assert.equal(errRes.isError, true, `expected isError for slug ${badSlug}`);
+      assert.equal(typeof errRes.data.error, "string");
+    }
+
+    const added = await client.callTool("mem_note_add", {
+      session_id: "sess-fb",
+      body: "Temporary assumption.",
+      tags: ["alpha-rules"],
+    });
+    const staleFb = await client.callTool("mem_feedback", {
+      session_id: "sess-fb",
+      content: "That assumption was wrong",
+      correct: false,
+      note_ids: [added.data.id],
+    });
+    assert.equal(staleFb.isError, false, staleFb.text);
+    assert.equal(staleFb.data.correct, false);
+    assert.equal(staleFb.data.updated_notes[0].status, "stale");
+
+    const plainFb = await client.callTool("mem_feedback", {
+      session_id: "sess-fb",
+      content: "General confirmation without note IDs",
+      correct: true,
+    });
+    assert.equal(plainFb.isError, false);
+    assert.deepEqual(plainFb.data.updated_notes, []);
+
+    const missingNoteFb = await client.callTool("mem_feedback", {
+      session_id: "sess-fb",
+      content: "References missing note",
+      correct: true,
+      note_ids: ["note-20990101-ffffff"],
+    });
+    assert.equal(missingNoteFb.isError, true);
+
+    const badCorrectFb = await client.callTool("mem_feedback", {
+      session_id: "sess-fb",
+      content: "Bad correct type",
+      correct: "yes",
+    });
+    assert.equal(badCorrectFb.isError, true);
+
+    const badStaleFlag = await client.callTool("mem_search", {
+      query: "Alpha",
+      include_stale: "yes",
+    });
+    assert.equal(badStaleFlag.isError, true);
+
+    await client.close(0);
+    assert.equal(client.stderr, "");
+  });
+
+  it("forwards --provider from CLI mem mcp to runMcpServer over stdio", async (t) => {
+    const rootScripted = makeTempDir(t);
+    const scriptedClient = new StdioMcpClient(rootScripted, { args: ["--provider", "scripted"] });
+    t.after(() => {
+      if (scriptedClient.proc.exitCode === null && scriptedClient.proc.signalCode === null) {
+        scriptedClient.proc.kill("SIGKILL");
+      }
+    });
+
+    await scriptedClient.request("initialize", { protocolVersion: "2024-11-05" });
+    scriptedClient.notify("notifications/initialized");
+    const dreamOk = await scriptedClient.callTool("mem_dream", {});
+    assert.equal(dreamOk.isError, false, dreamOk.text);
+    assert.equal(dreamOk.data.status, "completed");
+    await scriptedClient.close(0);
+    assert.equal(scriptedClient.stderr, "");
+
+    const rootOpenai = makeTempDir(t);
+    const openaiClient = new StdioMcpClient(rootOpenai, {
+      args: ["--provider", "openai"],
+      env: { OPENAI_API_KEY: undefined },
+    });
+    t.after(() => {
+      if (openaiClient.proc.exitCode === null && openaiClient.proc.signalCode === null) {
+        openaiClient.proc.kill("SIGKILL");
+      }
+    });
+
+    await openaiClient.request("initialize", { protocolVersion: "2024-11-05" });
+    openaiClient.notify("notifications/initialized");
+    const dreamOpenai = await openaiClient.callTool("mem_dream", {});
+    assert.equal(dreamOpenai.isError, true);
+    assert.match(dreamOpenai.data.error, /OPENAI_API_KEY/);
+    await openaiClient.close(0);
+    assert.equal(openaiClient.stderr, "");
   });
 });

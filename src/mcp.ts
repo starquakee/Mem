@@ -3,13 +3,14 @@ import type { Readable, Writable } from "node:stream";
 
 import { SessionCapture } from "./capture.js";
 import { PROMPT_PROFILES } from "./config.js";
-import { ContextManager } from "./context.js";
+import { ContextManager, extractLinks } from "./context.js";
 import { listDreamRuns, rollbackDream, runDream } from "./dream.js";
 import { createDreamer, type DreamerProvider } from "./llm/index.js";
 import {
   EVENT_KINDS,
   NOTE_STATUSES,
   ROLES,
+  isValidSlug,
   type EventKind,
   type NoteStatus,
   type Role,
@@ -18,7 +19,7 @@ import { NoteStore } from "./notes.js";
 import { SearchEngine } from "./search.js";
 import { MemStore, SCHEMA_VERSION } from "./store.js";
 import { TranscriptStore } from "./transcripts.js";
-import { WikiStore } from "./wiki.js";
+import { INDEX_SLUG, WikiNotFoundError, WikiStore, summarizeBody } from "./wiki.js";
 
 export const MCP_PROTOCOL_VERSION = "2024-11-05";
 export const SUPPORTED_PROTOCOL_VERSIONS: ReadonlySet<string> = new Set([
@@ -57,6 +58,19 @@ export interface McpToolResult {
   isError?: boolean;
 }
 
+export interface McpResourceDefinition {
+  uri: string;
+  name: string;
+  description: string;
+  mimeType: string;
+}
+
+export interface McpResourceContent {
+  uri: string;
+  mimeType: string;
+  text: string;
+}
+
 interface JsonRpcRequest {
   jsonrpc: "2.0";
   id?: string | number | null;
@@ -69,6 +83,10 @@ const JSON_RPC_INVALID_REQUEST = -32600;
 const JSON_RPC_METHOD_NOT_FOUND = -32601;
 const JSON_RPC_INVALID_PARAMS = -32602;
 const JSON_RPC_INTERNAL_ERROR = -32603;
+const JSON_RPC_RESOURCE_NOT_FOUND = -32002;
+
+const MEMORY_RESOURCE_URI = "mem://memory";
+const WIKI_RESOURCE_PREFIX = "mem://wiki/";
 
 export const MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze([
   {
@@ -111,6 +129,11 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze([
           type: "boolean",
           default: false,
           description: "Include raw transcript events in search results.",
+        },
+        include_stale: {
+          type: "boolean",
+          default: false,
+          description: "Include archived stale notes in search results.",
         },
         expand_wiki: {
           type: "boolean",
@@ -229,6 +252,52 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze([
       additionalProperties: false,
     },
   },
+  {
+    name: "mem_wiki_read",
+    description:
+      "Read a full wiki topic page by slug, including body, provenance, and outbound wiki links.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "Wiki topic slug (without .md)." },
+      },
+      required: ["slug"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "mem_wiki_list",
+    description:
+      "List all wiki topic pages with summaries, link counts, provenance counts, dangling links, and Borges bloat check.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "mem_feedback",
+    description:
+      "Record user confirmation or correction feedback in a session transcript and update cited memory notes (verified if correct, stale if incorrect).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        session_id: { type: "string", description: "Path-safe session identifier." },
+        content: { type: "string", description: "Feedback or correction message." },
+        correct: {
+          type: "boolean",
+          description: "True to verify cited notes; false to mark them stale.",
+        },
+        note_ids: {
+          type: "array",
+          items: { type: "string" },
+          description: "Optional memory note IDs to update with this feedback.",
+        },
+      },
+      required: ["session_id", "content", "correct"],
+      additionalProperties: false,
+    },
+  },
 ]);
 
 const TOOL_NAMES: ReadonlySet<string> = new Set(MCP_TOOLS.map((tool) => tool.name));
@@ -266,6 +335,14 @@ function optionalString(args: Record<string, unknown>, key: string): string | un
   }
   if (typeof value !== "string") {
     throw new Error(`'${key}' must be a string`);
+  }
+  return value;
+}
+
+function requireBoolean(args: Record<string, unknown>, key: string): boolean {
+  const value = args[key];
+  if (typeof value !== "boolean") {
+    throw new Error(`'${key}' must be a boolean`);
   }
   return value;
 }
@@ -388,6 +465,7 @@ async function callTool(
         limit: optionalNonNegativeInt(args, "limit"),
         maxTokens: optionalNonNegativeInt(args, "max_tokens"),
         includeTranscripts: optionalBoolean(args, "include_transcripts"),
+        includeStale: optionalBoolean(args, "include_stale"),
         expandWiki: optionalBoolean(args, "expand_wiki"),
       });
     }
@@ -434,9 +512,122 @@ async function callTool(
     case "mem_status": {
       return memoryStatus(store);
     }
+    case "mem_wiki_read": {
+      const slug = requireString(args, "slug");
+      const page = new WikiStore(store).get(slug);
+      return {
+        ...page,
+        links: extractLinks(page.body),
+      };
+    }
+    case "mem_wiki_list": {
+      const wiki = new WikiStore(store);
+      const pages = wiki.list().map((page) => ({
+        slug: page.slug,
+        title: page.title,
+        summary: summarizeBody(page.body),
+        link_count: extractLinks(page.body).length,
+        source_notes_count: page.source_notes.length,
+        updated_at: page.updated_at,
+      }));
+      return {
+        pages,
+        dangling_links: wiki.danglingLinks(),
+        bloat_check: wiki.bloatCheck(),
+      };
+    }
+    case "mem_feedback": {
+      const sessionId = requireString(args, "session_id");
+      const content = requireString(args, "content");
+      const correct = requireBoolean(args, "correct");
+      const noteIds = optionalStringArray(args, "note_ids");
+      const event = new SessionCapture(store).recordFeedback({
+        sessionId,
+        content,
+        correct,
+        noteIds,
+      });
+      const notes = new NoteStore(store);
+      const updatedNoteIds = Array.isArray(event.metadata.note_ids)
+        ? (event.metadata.note_ids as string[])
+        : [];
+      const updatedNotes = updatedNoteIds.map((id) => {
+        const note = notes.get(id);
+        return {
+          id: note.id,
+          status: note.status,
+          source_events: note.source_events,
+        };
+      });
+      return {
+        event,
+        correct,
+        updated_notes: updatedNotes,
+      };
+    }
     default:
       throw new Error(`Unknown tool: ${JSON.stringify(name)}`);
   }
+}
+
+class ResourceNotFoundError extends Error {
+  readonly uri: string;
+
+  constructor(uri: string) {
+    super(`Resource not found: ${uri}`);
+    this.name = "ResourceNotFoundError";
+    this.uri = uri;
+  }
+}
+
+function listResources(store: MemStore): McpResourceDefinition[] {
+  const resources: McpResourceDefinition[] = [
+    {
+      uri: MEMORY_RESOURCE_URI,
+      name: "MEMORY.md",
+      description: "Bounded session-start memory index",
+      mimeType: "text/markdown",
+    },
+  ];
+  for (const page of new WikiStore(store).list()) {
+    resources.push({
+      uri: `${WIKI_RESOURCE_PREFIX}${page.slug}`,
+      name: page.title,
+      description: summarizeBody(page.body),
+      mimeType: "text/markdown",
+    });
+  }
+  return resources;
+}
+
+function readResource(store: MemStore, uri: string): McpResourceContent {
+  if (uri === MEMORY_RESOURCE_URI) {
+    return {
+      uri: MEMORY_RESOURCE_URI,
+      mimeType: "text/markdown",
+      text: new ContextManager(store).load(false),
+    };
+  }
+  if (uri.startsWith(WIKI_RESOURCE_PREFIX)) {
+    const slug = uri.slice(WIKI_RESOURCE_PREFIX.length);
+    if (!isValidSlug(slug) || slug === INDEX_SLUG) {
+      throw new ResourceNotFoundError(uri);
+    }
+    try {
+      const page = new WikiStore(store).get(slug);
+      return {
+        uri,
+        mimeType: "text/markdown",
+        text: page.body,
+      };
+    } catch (err) {
+      if (err instanceof WikiNotFoundError) {
+        throw new ResourceNotFoundError(uri);
+      }
+      throw err;
+    }
+  }
+  throw new ResourceNotFoundError(uri);
 }
 
 function errorMessage(err: unknown): string {
@@ -466,6 +657,15 @@ export async function runMcpServer(
 ): Promise<number> {
   if (!(store instanceof MemStore)) {
     throw new Error("store must be a MemStore instance");
+  }
+  if (
+    options.provider !== undefined &&
+    (typeof options.provider !== "string" ||
+      !(DREAM_PROVIDERS as readonly string[]).includes(options.provider))
+  ) {
+    throw new Error(
+      `provider must be one of ${JSON.stringify(DREAM_PROVIDERS)}, got ${JSON.stringify(options.provider)}`,
+    );
   }
   const input = options.stdin ?? process.stdin;
   const output = options.stdout ?? process.stdout;
@@ -518,7 +718,7 @@ export async function runMcpServer(
               : MCP_PROTOCOL_VERSION;
           await respondResult(id, {
             protocolVersion: requested,
-            capabilities: { tools: {} },
+            capabilities: { tools: {}, resources: {} },
             serverInfo: { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
           });
           return;
@@ -565,6 +765,41 @@ export async function runMcpServer(
             await respondResult(id, toolResult(result));
           } catch (err) {
             await respondResult(id, toolError(errorMessage(err)));
+          }
+          return;
+        }
+
+        case "resources/list": {
+          if (isNotification) {
+            return;
+          }
+          const params = request.params;
+          if (params !== undefined && params !== null && !isPlainObject(params)) {
+            await respondError(id, JSON_RPC_INVALID_PARAMS, "Invalid params");
+            return;
+          }
+          await respondResult(id, { resources: listResources(store) });
+          return;
+        }
+
+        case "resources/read": {
+          if (isNotification) {
+            return;
+          }
+          const params = request.params;
+          if (!isPlainObject(params) || typeof params.uri !== "string" || !params.uri) {
+            await respondError(id, JSON_RPC_INVALID_PARAMS, "Invalid params: 'uri' must be a non-empty string");
+            return;
+          }
+          try {
+            const content = readResource(store, params.uri);
+            await respondResult(id, { contents: [content] });
+          } catch (err) {
+            if (err instanceof ResourceNotFoundError) {
+              await respondError(id, JSON_RPC_RESOURCE_NOT_FOUND, err.message, { uri: err.uri });
+              return;
+            }
+            throw err;
           }
           return;
         }

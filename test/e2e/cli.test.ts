@@ -444,6 +444,18 @@ describe("mem CLI subprocess workflows", () => {
     assert.equal(mcpResult.stdout, "", "mcp mode must never write diagnostics to stdout");
     assert.equal(mcpResult.stderr, "");
 
+    const mcpWithProvider = runMem(["--root", root, "mcp", "--provider", "scripted"], { cwd: root });
+    assert.equal(mcpWithProvider.status, 0, mcpWithProvider.stderr);
+    assert.equal(mcpWithProvider.stdout, "", "mcp mode must never write diagnostics to stdout");
+    assert.equal(mcpWithProvider.stderr, "");
+
+    const mcpHelp = runOk(["mcp", "--help"], { cwd: root });
+    assert.match(mcpHelp.stdout, /--provider/);
+
+    const mcpBadProvider = runMem(["mcp", "--provider", "foo"], { cwd: root });
+    assert.equal(mcpBadProvider.status, 2);
+    assertCleanError(mcpBadProvider, /--provider: invalid choice/);
+
     const overBudget = "# Memory Index\n" + Array.from({ length: 250 }, (_, i) => `- line ${i}\n`).join("");
     fs.writeFileSync(path.join(root, ".mem", "MEMORY.md"), overBudget, "utf8");
     assertCleanError(runMem(["context"], { cwd: root }), /over budget/);

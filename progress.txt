@@ -34,3 +34,11 @@ Source PRD: tasks/prd-production-hardening.md
   - `scripts/ralph/validate.sh US-203` -> PASS (783 unit tests)
   - Focused 4-file suite -> PASS (59 passed)
 ---
+
+## 2026-12-07 17:32 CST - US-204
+- Implemented: 3 new MCP tools (`mem_wiki_read`, `mem_wiki_list`, `mem_feedback` -> 11 total), `mem_search` `include_stale`, MCP Resources (`resources/list` + `resources/read` for `mem://memory` and `mem://wiki/<slug>`), and CLI `mem mcp --provider` forwarding with upfront provider validation; fixed flaky tag collision in `mcp.test.ts` (5/5 consecutive passes).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-204` -> PASS (783 unit tests)
+  - 3x `mcp.test.js` + `cli.test.js` -> PASS (zero flake)
+---
