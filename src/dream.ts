@@ -3,11 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 
-import { ContextManager } from "./context.js";
-import { ACTIVE_STATUSES, auditNotes } from "./dream-audit.js";
-import { consolidateWiki } from "./dream-consolidate.js";
+import { BudgetExceededError, ContextManager } from "./context.js";
+import { ACTIVE_STATUSES, AuditValidationError, auditNotes } from "./dream-audit.js";
+import { ConsolidateValidationError, consolidateWiki } from "./dream-consolidate.js";
 import { curateContext } from "./dream-curate.js";
-import { DreamerError, type Dreamer } from "./llm/index.js";
+import { DreamerError, ScriptedDreamer, type Dreamer } from "./llm/index.js";
 import { typeName } from "./llm/base.js";
 import { nowIso, validateDreamRun, parseDreamRun, type DreamRun } from "./models.js";
 import { NoteStore } from "./notes.js";
@@ -267,6 +267,61 @@ function stageByName(stages: Record<string, unknown>[], name: string): Record<st
   return stages.find((stage) => stage.name === name) ?? {};
 }
 
+function isRetryableStageError(err: unknown): err is Error {
+  return (
+    err instanceof AuditValidationError ||
+    err instanceof ConsolidateValidationError ||
+    err instanceof BudgetExceededError ||
+    err instanceof DreamerError
+  );
+}
+
+function previousErrorsFor(err: Error): Record<string, unknown>[] {
+  if (err instanceof AuditValidationError || err instanceof ConsolidateValidationError) {
+    return err.errors.map((error) => ({ ...error }));
+  }
+  if (err instanceof BudgetExceededError) {
+    return [{ code: "budget_exceeded", message: err.message, usage: { ...err.usage } }];
+  }
+  return [{ code: "stage_validation_failed", message: err.message }];
+}
+
+async function runStageWithRepair<T>(
+  stagingStore: MemStore,
+  dreamer: Dreamer,
+  stageFn: (store: MemStore, dreamer: Dreamer) => Promise<T>,
+): Promise<T> {
+  if (dreamer instanceof ScriptedDreamer) {
+    return stageFn(stagingStore, dreamer);
+  }
+
+  let completeJsonThrew = false;
+  const firstAttempt: Dreamer = {
+    async completeJson(stage, payload) {
+      try {
+        return await dreamer.completeJson(stage, payload);
+      } catch (err) {
+        completeJsonThrew = true;
+        throw err;
+      }
+    },
+  };
+
+  try {
+    return await stageFn(stagingStore, firstAttempt);
+  } catch (err) {
+    if (completeJsonThrew || !isRetryableStageError(err)) {
+      throw err;
+    }
+    const previousErrors = previousErrorsFor(err);
+    const repairAttempt: Dreamer = {
+      completeJson: (stage, payload) =>
+        dreamer.completeJson(stage, { ...payload, previous_errors: previousErrors }),
+    };
+    return await stageFn(stagingStore, repairAttempt);
+  }
+}
+
 function intField(record: Record<string, unknown>, key: string): number {
   const value = record[key];
   return typeof value === "number" && Number.isInteger(value) ? value : 0;
@@ -375,7 +430,7 @@ export async function runDream(
       const stagingStore = buildStagingStore(store, stagingRoot);
 
       let stageStart = performance.now();
-      const auditResult = await auditNotes(stagingStore, dreamer);
+      const auditResult = await runStageWithRepair(stagingStore, dreamer, auditNotes);
       stages.push({
         name: "audit",
         status: "completed",
@@ -387,7 +442,7 @@ export async function runDream(
       }
 
       stageStart = performance.now();
-      const consolidateResult = await consolidateWiki(stagingStore, dreamer);
+      const consolidateResult = await runStageWithRepair(stagingStore, dreamer, consolidateWiki);
       stages.push({
         name: "consolidate",
         status: "completed",
@@ -399,7 +454,7 @@ export async function runDream(
       }
 
       stageStart = performance.now();
-      const curateResult = await curateContext(stagingStore, dreamer);
+      const curateResult = await runStageWithRepair(stagingStore, dreamer, curateContext);
       stages.push({
         name: "curate",
         status: "completed",

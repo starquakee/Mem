@@ -1142,12 +1142,26 @@ export async function consolidateWiki(store: MemStore, dreamer: Dreamer): Promis
   for (const page of wiki.list()) {
     existingPages.set(page.slug, page);
   }
+  const danglingLinks = wiki.danglingLinks();
+
+  if (
+    !(dreamer instanceof ScriptedDreamer) &&
+    activeNotes.size === 0 &&
+    danglingLinks.length === 0
+  ) {
+    return new ConsolidateResult({
+      checked: 0,
+      pages_upserted: 0,
+      notes_archived: 0,
+      links_repaired: 0,
+    });
+  }
 
   const payload: ConsolidatePayload = {
     instructions: CONSOLIDATE_INSTRUCTIONS,
     notes: [...activeNotes.values()].map((note) => noteToPayload(note, transcripts)),
     wiki_pages: [...existingPages.values()].map(pageToPayload),
-    dangling_links: wiki.danglingLinks(),
+    dangling_links: danglingLinks,
   };
   const response: unknown = await dreamer.completeJson("consolidate", payload);
   if (!isPlainObject(response)) {
@@ -1200,6 +1214,7 @@ export async function consolidateWiki(store: MemStore, dreamer: Dreamer): Promis
       body: page.body,
       sourceNotes: page.source_notes,
       sourceEvents: page.source_events,
+      rebuildIndex: false,
     });
     items.push({
       op: "upsert_page",
@@ -1207,6 +1222,9 @@ export async function consolidateWiki(store: MemStore, dreamer: Dreamer): Promis
       source_notes: [...upserted.source_notes],
       source_events: [...upserted.source_events],
     });
+  }
+  if (validatedPages.length > 0) {
+    wiki.rebuildIndex();
   }
 
   const linksRepaired = repairs.size > 0 ? wiki.repairLinks(repairs) : 0;

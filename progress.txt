@@ -10,3 +10,11 @@ Source PRD: tasks/prd-production-hardening.md
 - Tests use `node:test` + `node:assert/strict` compiled into `.test-build/`; run `npm run build` before testing `dist/cli.js`.
 - Use `pyStrip` from `src/frontmatter.ts` for Python-compatible whitespace trimming and `TextDecoder("utf-8", { fatal: true, ignoreBOM: true })` for strict UTF-8 reads.
 - Commit style (updated Ralph rule): `{type}: {title}` with NO story IDs like `(US-201)` and NO AI trailers; push to remote immediately after every commit.
+
+## 2026-12-07 16:58 CST - US-201
+- Implemented: `WikiStore.upsert({ rebuildIndex })` batch-index deferral; stage-level external-dreamer no-op short-circuit in `auditNotes` and `consolidateWiki`; compact external LLM payloads (audit ±5/40 window ≤2000 code points; curate omits `all_notes`, caps top-100 candidates/wiki pages ≤500 code points); 1-retry validation repair with `previous_errors` in `runDream` (excluding transport errors); 20 new unit tests (772 unit total).
+- Review: APPROVED at R2 (R1 moved no-op short-circuit from `runDream` directly into `auditNotes`/`consolidateWiki` and guarded empty `rebuildIndex()` calls).
+- Validation:
+  - `scripts/ralph/validate.sh US-201` -> PASS (772 unit tests)
+  - Focused 5-file suite -> PASS (269 passed)
+---

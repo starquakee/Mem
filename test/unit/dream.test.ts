@@ -18,7 +18,7 @@ import {
 } from "../../src/dream.js";
 import { AuditValidationError } from "../../src/dream-audit.js";
 import { ConsolidateValidationError } from "../../src/dream-consolidate.js";
-import { DreamerError, ScriptedDreamer } from "../../src/llm/index.js";
+import { DreamerError, ScriptedDreamer, type Dreamer } from "../../src/llm/index.js";
 import { nowIso, parseDreamRun, type DreamRun } from "../../src/models.js";
 import { NoteStore } from "../../src/notes.js";
 import {
@@ -431,6 +431,369 @@ describe("runDream", () => {
       liveEvents.map((event) => event.content),
       ["Arrived while dreaming"],
     );
+  });
+});
+
+describe("runDream external LLM hardening", () => {
+  it("skips no-op audit and consolidate stages for external dreamers with zero completeJson calls", async (t) => {
+    const emptyStore = new MemStore(makeTempDir(t));
+    const emptyStages: string[] = [];
+    const emptyRun = await runDream(emptyStore, {
+      async completeJson(stage, payload) {
+        emptyStages.push(stage);
+        return { memory_md: payload.current_memory_md, promoted: [], demoted: [] };
+      },
+    });
+    assert.equal(emptyRun.status, "completed");
+    assert.deepEqual(emptyStages, ["curate"]);
+    assert.equal(emptyRun.stages[0].name, "audit");
+    assert.equal(emptyRun.stages[0].checked, 0);
+    assert.equal(emptyRun.stages[0].corrected, 0);
+    assert.deepEqual(emptyRun.stages[0].items, []);
+    assert.equal(emptyRun.stages[1].name, "consolidate");
+    assert.equal(emptyRun.stages[1].checked, 0);
+    assert.equal(emptyRun.stages[1].pages_upserted, 0);
+    assert.deepEqual(emptyRun.stages[1].items, []);
+
+    const staleStore = new MemStore(makeTempDir(t));
+    const staleNote = new NoteStore(staleStore).create({
+      body: "Old fact",
+      sessionId: "s1",
+      status: "stale",
+    });
+    new WikiStore(staleStore).upsert({
+      slug: "old-fact",
+      title: "Old Fact",
+      body: `Old fact (${staleNote.id}).`,
+      sourceNotes: [staleNote.id],
+    });
+    const staleStages: string[] = [];
+    await runDream(staleStore, {
+      async completeJson(stage, payload) {
+        staleStages.push(stage);
+        return { memory_md: payload.current_memory_md, promoted: [], demoted: [] };
+      },
+    });
+    assert.deepEqual(staleStages, ["curate"]);
+
+    const danglingStore = new MemStore(makeTempDir(t));
+    new WikiStore(danglingStore).upsert({
+      slug: "guide",
+      title: "Guide",
+      body: "See [[missing]].",
+    });
+    const danglingStages: string[] = [];
+    const danglingRun = await runDream(danglingStore, {
+      async completeJson(stage, payload) {
+        danglingStages.push(stage);
+        if (stage === "consolidate") {
+          assert.deepEqual(payload.dangling_links, [{ source: "guide", target: "missing" }]);
+          return {
+            pages: [
+              {
+                slug: "missing",
+                title: "Missing",
+                body: "Now exists.",
+                source_notes: [],
+                source_events: [],
+              },
+            ],
+            archive_notes: [],
+            link_repairs: [],
+          };
+        }
+        return { memory_md: payload.current_memory_md, promoted: [], demoted: [] };
+      },
+    });
+    assert.deepEqual(danglingStages, ["consolidate", "curate"]);
+    assert.equal(danglingRun.stages[0].checked, 0);
+    assert.equal(danglingRun.stages[1].pages_upserted, 1);
+    assert.equal(new WikiStore(danglingStore).get("missing").body, "Now exists.");
+    assert.deepEqual(new WikiStore(danglingStore).danglingLinks(), []);
+  });
+
+  it("retries audit validation failure once with previous_errors and applies attempt 2 once", async (t) => {
+    const { store, wrongId } = seedStore(makeTempDir(t));
+    const stages: string[] = [];
+    let auditAttempts = 0;
+    const dreamer: Dreamer = {
+      async completeJson(stage, payload) {
+        stages.push(stage);
+        if (stage === "audit") {
+          auditAttempts += 1;
+          if (auditAttempts === 1) {
+            assert.equal(payload.previous_errors, undefined);
+            return {
+              corrections: [
+                {
+                  note_id: "note-20990101-ffffff",
+                  new_body: "wrong",
+                  new_status: "verified",
+                  reason: "bad ref",
+                  evidence_event: "sess-1:evt_000001",
+                },
+              ],
+            };
+          }
+          const previous = payload.previous_errors as Record<string, unknown>[];
+          assert.ok(Array.isArray(previous));
+          assert.equal(previous.length, 1);
+          assert.equal(previous[0].code, "unknown_note");
+          assert.match(String(previous[0].message), /note-20990101-ffffff/);
+          return {
+            corrections: [
+              {
+                note_id: wrongId,
+                new_body: "The PokeCenter is on the west side.",
+                new_status: "verified",
+                reason: "Repaired from transcript",
+                evidence_event: "sess-1:evt_000002",
+              },
+            ],
+          };
+        }
+        if (stage === "consolidate") {
+          return { pages: [], archive_notes: [], link_repairs: [] };
+        }
+        return { memory_md: payload.current_memory_md, promoted: [], demoted: [] };
+      },
+    };
+
+    const run = await runDream(store, dreamer);
+
+    assert.equal(run.status, "completed");
+    assert.deepEqual(stages, ["audit", "audit", "consolidate", "curate"]);
+    assert.equal(run.counts.notes_corrected, 1);
+    assert.equal(run.stages[0].checked, 3);
+    assert.equal(run.stages[0].corrected, 1);
+    const corrected = new NoteStore(store).get(wrongId);
+    assert.equal(corrected.body, "The PokeCenter is on the west side.");
+    assert.deepEqual(corrected.source_events, ["sess-1:evt_000001", "sess-1:evt_000002"]);
+  });
+
+  it("retries consolidate dangling-link validation failure once with previous_errors", async (t) => {
+    const { store, wrongId } = seedStore(makeTempDir(t));
+    let consolidateAttempts = 0;
+    const run = await runDream(store, {
+      async completeJson(stage, payload) {
+        if (stage === "audit") {
+          return { corrections: [] };
+        }
+        if (stage === "consolidate") {
+          consolidateAttempts += 1;
+          if (consolidateAttempts === 1) {
+            return {
+              pages: [
+                {
+                  slug: "pokemon",
+                  title: "Pokemon",
+                  body: `The PokeCenter is on the west side (${wrongId}). See [[missing-target]].`,
+                  source_notes: [wrongId],
+                  source_events: [],
+                },
+              ],
+              archive_notes: [],
+              link_repairs: [],
+            };
+          }
+          const previous = payload.previous_errors as Record<string, unknown>[];
+          assert.ok(Array.isArray(previous));
+          assert.equal(previous[0].code, "dangling_link");
+          assert.equal(previous[0].target, "missing-target");
+          return {
+            pages: [
+              {
+                slug: "pokemon",
+                title: "Pokemon",
+                body: `The PokeCenter is on the west side (${wrongId}).`,
+                source_notes: [wrongId],
+                source_events: [],
+              },
+            ],
+            archive_notes: [],
+            link_repairs: [],
+          };
+        }
+        return { memory_md: payload.current_memory_md, promoted: [], demoted: [] };
+      },
+    });
+
+    assert.equal(run.status, "completed");
+    assert.equal(consolidateAttempts, 2);
+    assert.equal(run.stages[1].pages_upserted, 1);
+    assert.equal(new WikiStore(store).list().filter((page) => page.slug === "pokemon").length, 1);
+    assert.deepEqual(new WikiStore(store).danglingLinks(), []);
+  });
+
+  it("retries curate budget failure once with previous_errors", async (t) => {
+    const { store, ruleId } = seedStore(makeTempDir(t));
+    let curateAttempts = 0;
+    const run = await runDream(store, {
+      async completeJson(stage, payload) {
+        if (stage === "audit") {
+          return { corrections: [] };
+        }
+        if (stage === "consolidate") {
+          return { pages: [], archive_notes: [], link_repairs: [] };
+        }
+        curateAttempts += 1;
+        if (curateAttempts === 1) {
+          assert.equal(payload.previous_errors, undefined);
+          return {
+            memory_md: `# Memory Index\n${"overflow\n".repeat(250)}`,
+            promoted: [],
+            demoted: [],
+          };
+        }
+        const previous = payload.previous_errors as Record<string, unknown>[];
+        assert.ok(Array.isArray(previous));
+        assert.equal(previous[0].code, "budget_exceeded");
+        assert.match(String(previous[0].message), /over budget/);
+        return {
+          memory_md: `# Memory Index\n\n- Always run migrations before deploys. (${ruleId})\n`,
+          promoted: [ruleId],
+          demoted: [],
+        };
+      },
+    });
+
+    assert.equal(run.status, "completed");
+    assert.equal(curateAttempts, 2);
+    assert.ok(run.after_memory_md.includes("Always run migrations before deploys."));
+    assert.deepEqual(new ContextManager(store).brokenLinks(), []);
+  });
+
+  it("retries curate dangling-link failure on the first response with previous_errors", async (t) => {
+    const { store } = seedStore(makeTempDir(t));
+    let curateAttempts = 0;
+    await runDream(store, {
+      async completeJson(stage, payload) {
+        if (stage === "audit") {
+          return { corrections: [] };
+        }
+        if (stage === "consolidate") {
+          return { pages: [], archive_notes: [], link_repairs: [] };
+        }
+        curateAttempts += 1;
+        if (curateAttempts === 1) {
+          return { memory_md: "# Memory Index\n- [[nonexistent]]\n", promoted: [], demoted: [] };
+        }
+        const previous = payload.previous_errors as Record<string, unknown>[];
+        assert.equal(previous[0].code, "stage_validation_failed");
+        assert.match(String(previous[0].message), /dangling wiki links: nonexistent/);
+        return { memory_md: "# Memory Index\n", promoted: [], demoted: [] };
+      },
+    });
+    assert.equal(curateAttempts, 2);
+    assert.equal(new ContextManager(store).load(), "# Memory Index\n");
+  });
+
+  it("does not retry when completeJson throws a transport/provider DreamerError", async (t) => {
+    const { store } = seedStore(makeTempDir(t));
+    const before = snapshotTree(store.memDir);
+    let auditCalls = 0;
+    await assert.rejects(
+      runDream(store, {
+        async completeJson() {
+          auditCalls += 1;
+          throw new DreamerError("OpenAI-compatible HTTP 401: invalid api key");
+        },
+      }),
+      /HTTP 401/,
+    );
+    assert.equal(auditCalls, 1);
+    assert.deepEqual(snapshotTree(store.memDir), before);
+    assertNoTempArtifacts(store);
+    assert.deepEqual(listDreamRuns(store), []);
+
+    const stages: string[] = [];
+    await assert.rejects(
+      runDream(store, {
+        async completeJson(stage) {
+          stages.push(stage);
+          if (stage === "audit") {
+            return { corrections: [] };
+          }
+          if (stage === "consolidate") {
+            return { pages: [], archive_notes: [], link_repairs: [] };
+          }
+          throw new DreamerError('CLI "kimi" timed out after 300s');
+        },
+      }),
+      /timed out/,
+    );
+    assert.deepEqual(stages, ["audit", "consolidate", "curate"]);
+    assert.deepEqual(snapshotTree(store.memDir), before);
+    assertNoTempArtifacts(store);
+  });
+
+  it("aborts cleanly leaving live .mem/ untouched when attempt 2 also fails validation", async (t) => {
+    const { store } = seedStore(makeTempDir(t));
+    const before = snapshotTree(store.memDir);
+    const stages: string[] = [];
+
+    await assert.rejects(
+      runDream(store, {
+        async completeJson(stage, payload) {
+          stages.push(stage);
+          if (stage === "audit") {
+            return { corrections: [] };
+          }
+          if (stage === "consolidate") {
+            if (stages.filter((name) => name === "consolidate").length === 1) {
+              return {
+                pages: [{ slug: "Bad_Slug", title: "Bad", body: "bad" }],
+                archive_notes: [],
+                link_repairs: [],
+              };
+            }
+            const previous = payload.previous_errors as Record<string, unknown>[];
+            assert.equal(previous[0].code, "invalid_slug");
+            return {
+              pages: [{ slug: "good", title: "Good", body: "See [[still-missing]]" }],
+              archive_notes: [],
+              link_repairs: [],
+            };
+          }
+          return { memory_md: payload.current_memory_md, promoted: [], demoted: [] };
+        },
+      }),
+      (err: unknown) => {
+        assert.ok(err instanceof ConsolidateValidationError);
+        assert.equal(err.errors[0].code, "dangling_link");
+        return true;
+      },
+    );
+
+    assert.deepEqual(stages, ["audit", "consolidate", "consolidate"]);
+    assert.deepEqual(snapshotTree(store.memDir), before);
+    assertNoTempArtifacts(store);
+    assert.deepEqual(listDreamRuns(store), []);
+    assert.deepEqual(fs.readdirSync(store.snapshotsDir), []);
+  });
+
+  it("does not retry ScriptedDreamer handlers on validation failure", async (t) => {
+    const { store } = seedStore(makeTempDir(t));
+    let calls = 0;
+    const dreamer = new ScriptedDreamer({
+      audit: () => {
+        calls += 1;
+        return {
+          corrections: [
+            {
+              note_id: "note-missing",
+              new_body: "x",
+              new_status: "verified",
+              reason: "r",
+              evidence_event: "sess-1:evt_000001",
+            },
+          ],
+        };
+      },
+    });
+
+    await assert.rejects(runDream(store, dreamer), AuditValidationError);
+    assert.equal(calls, 1);
   });
 });
 

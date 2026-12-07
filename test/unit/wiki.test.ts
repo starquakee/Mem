@@ -336,6 +336,93 @@ describe("WikiStore CRUD and index sync", () => {
   });
 });
 
+describe("WikiStore batch index rebuilds", () => {
+  it("upsert with rebuildIndex: false defers index.md and matches sequential upserts after one rebuildIndex()", (t) => {
+    const specs = [
+      { slug: "zeta", title: "Zeta", body: "Zeta summary.\nSee [[alpha]]." },
+      {
+        slug: "alpha",
+        title: "Alpha",
+        body: "# Alpha\n\nFirst line with [[beta]] and [[zeta|Z]].\nSecond [[beta]].",
+      },
+      { slug: "beta", title: "Beta", body: "# Beta\n\n" },
+    ];
+
+    const sequentialStore = new MemStore(makeTempDir(t));
+    const sequentialWiki = new WikiStore(sequentialStore);
+    for (const spec of specs) {
+      sequentialWiki.upsert(spec);
+    }
+    const sequentialIndex = readIndex(sequentialStore);
+
+    const batchStore = new MemStore(makeTempDir(t));
+    const batchWiki = new WikiStore(batchStore);
+    const rebuildSpy = t.mock.method(WikiStore.prototype, "rebuildIndex");
+
+    for (const spec of specs) {
+      batchWiki.upsert({ ...spec, rebuildIndex: false });
+    }
+
+    assert.equal(rebuildSpy.mock.callCount(), 0);
+    assert.equal(existsSync(path.join(batchStore.wikiDir, INDEX_FILENAME)), false);
+    assert.deepEqual(
+      readdirSync(batchStore.wikiDir).sort(),
+      ["alpha.md", "beta.md", "zeta.md"],
+    );
+
+    batchWiki.rebuildIndex();
+    assert.equal(rebuildSpy.mock.callCount(), 1);
+    assert.equal(readIndex(batchStore), sequentialIndex);
+
+    rebuildSpy.mock.resetCalls();
+    batchWiki.upsert({
+      slug: "alpha",
+      title: "Alpha",
+      body: "Updated alpha summary.",
+      rebuildIndex: false,
+    });
+    assert.equal(rebuildSpy.mock.callCount(), 0);
+    assert.equal(readIndex(batchStore), sequentialIndex);
+
+    batchWiki.rebuildIndex();
+    assert.equal(rebuildSpy.mock.callCount(), 1);
+    assert.ok(
+      readIndex(batchStore).includes("- [[alpha|Alpha]] — Updated alpha summary. (outbound links: 0)\n"),
+    );
+  });
+
+  it("upsert defaults rebuildIndex to true and rejects non-boolean rebuildIndex before writing", (t) => {
+    const store = new MemStore(makeTempDir(t));
+    const wiki = new WikiStore(store);
+    const rebuildSpy = t.mock.method(WikiStore.prototype, "rebuildIndex");
+
+    const original = wiki.upsert({ slug: "safe", title: "Safe", body: "Original body." });
+    assert.equal(rebuildSpy.mock.callCount(), 1);
+
+    wiki.upsert({ slug: "safe", title: "Safe", body: "Explicit true.", rebuildIndex: true });
+    assert.equal(rebuildSpy.mock.callCount(), 2);
+    const indexBefore = readIndex(store);
+    const pageBefore = readFileSync(wiki.pagePath("safe"));
+
+    for (const bad of ["false", 0, 1, null, {}]) {
+      assert.throws(
+        () => wiki.upsert({ slug: "safe", title: "Safe", body: "Nope.", rebuildIndex: bad as never }),
+        (err: unknown) => {
+          assert.ok(err instanceof WikiError);
+          assert.match(err.message, /rebuildIndex/);
+          return true;
+        },
+      );
+    }
+
+    assert.equal(rebuildSpy.mock.callCount(), 2);
+    assert.equal(readIndex(store), indexBefore);
+    assert.deepEqual(readFileSync(wiki.pagePath("safe")), pageBefore);
+    assert.equal(wiki.get("safe").body, "Explicit true.");
+    assert.equal(original.slug, "safe");
+  });
+});
+
 describe("WikiStore validation and corruption guards", () => {
   const badSlugs: unknown[] = [
     "index",

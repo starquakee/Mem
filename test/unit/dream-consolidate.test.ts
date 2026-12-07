@@ -272,14 +272,101 @@ describe("consolidateWiki payload", () => {
   });
 
   it("rejects non-object dreamer responses and invalid dreamers", async (t) => {
-    const { store } = makeStores(makeTempDir(t));
+    const { store, notes } = makeStores(makeTempDir(t));
+    notes.create({ body: "Active note requiring consolidation", sessionId: "sess-1" });
+    let badCalls = 0;
     const badDreamer = {
       async completeJson(): Promise<Record<string, unknown>> {
+        badCalls += 1;
         return [] as unknown as Record<string, unknown>;
       },
     };
     await assert.rejects(consolidateWiki(store, badDreamer), ConsolidateValidationError);
+    assert.equal(badCalls, 1);
     await assert.rejects(consolidateWiki(store, {} as unknown as Dreamer), /completeJson/);
+  });
+
+  it("skips completeJson on direct external calls when there are 0 active notes and 0 dangling links", async (t) => {
+    const empty = makeStores(makeTempDir(t));
+    let calls = 0;
+    const external: Dreamer = {
+      async completeJson() {
+        calls += 1;
+        return { pages: [], archive_notes: [], link_repairs: [] };
+      },
+    };
+
+    const emptyResult = await consolidateWiki(empty.store, external);
+    assert.deepEqual(emptyResult.toDict(), {
+      checked: 0,
+      pages_upserted: 0,
+      notes_archived: 0,
+      links_repaired: 0,
+      slugs: [],
+      archived: [],
+      items: [],
+    });
+    assert.equal(calls, 0);
+
+    const stale = makeStores(makeTempDir(t));
+    const staleNote = stale.notes.create({
+      body: "Archived note",
+      sessionId: "sess-1",
+      status: "stale",
+    });
+    stale.wiki.upsert({
+      slug: "archived",
+      title: "Archived",
+      body: `Archived note (${staleNote.id}).`,
+      sourceNotes: [staleNote.id],
+    });
+    const rebuildSpy = t.mock.method(WikiStore.prototype, "rebuildIndex");
+
+    const staleResult = await consolidateWiki(stale.store, external);
+    assert.equal(staleResult.checked, 0);
+    assert.equal(staleResult.pages_upserted, 0);
+    assert.equal(calls, 0);
+    assert.equal(rebuildSpy.mock.callCount(), 0);
+  });
+
+  it("still calls external completeJson when there are 0 active notes but dangling links exist", async (t) => {
+    const { store, wiki } = makeStores(makeTempDir(t));
+    wiki.upsert({ slug: "guide", title: "Guide", body: "See [[missing]]." });
+    let calls = 0;
+    const external: Dreamer = {
+      async completeJson(stage, payload) {
+        calls += 1;
+        assert.equal(stage, "consolidate");
+        assert.deepEqual(payload.dangling_links, [{ source: "guide", target: "missing" }]);
+        return {
+          pages: [],
+          archive_notes: [],
+          link_repairs: [{ from: "missing", to: "guide" }],
+        };
+      },
+    };
+
+    const result = await consolidateWiki(store, external);
+
+    assert.equal(calls, 1);
+    assert.equal(result.checked, 0);
+    assert.equal(result.links_repaired, 1);
+    assert.equal(wiki.get("guide").body, "See [[guide]].");
+    assert.deepEqual(wiki.danglingLinks(), []);
+  });
+
+  it("does not rebuild wiki/index.md when no pages are upserted", async (t) => {
+    const { store, notes } = makeStores(makeTempDir(t));
+    notes.create({ body: "Unchanged active note", sessionId: "sess-1" });
+    const rebuildSpy = t.mock.method(WikiStore.prototype, "rebuildIndex");
+
+    const result = await consolidateWiki(
+      store,
+      scriptedConsolidate(() => ({ pages: [], archive_notes: [], link_repairs: [] })),
+    );
+
+    assert.equal(result.pages_upserted, 0);
+    assert.equal(rebuildSpy.mock.callCount(), 0);
   });
 });
 
@@ -444,6 +531,91 @@ describe("deterministic wiki consolidation", () => {
       archive_notes: [],
       link_repairs: [],
     });
+  });
+});
+
+describe("consolidateWiki batch index rebuilds", () => {
+  it("passes rebuildIndex: false to page upserts and rebuilds the index once after the loop", async (t) => {
+    const { store, notes, wiki } = makeStores(makeTempDir(t));
+    for (const tag of ["alpha", "beta", "gamma"]) {
+      notes.create({ body: `Rule for ${tag}`, sessionId: "sess-1", tags: [tag], status: "verified" });
+    }
+    const upsertSpy = t.mock.method(WikiStore.prototype, "upsert");
+    const rebuildSpy = t.mock.method(WikiStore.prototype, "rebuildIndex");
+
+    const result = await consolidateWiki(store, new ScriptedDreamer());
+
+    assert.equal(result.pages_upserted, 3);
+    assert.equal(upsertSpy.mock.callCount(), 3);
+    for (const call of upsertSpy.mock.calls) {
+      assert.equal(call.arguments[0].rebuildIndex, false);
+    }
+    assert.equal(rebuildSpy.mock.callCount(), 1);
+
+    const index = readFileSync(path.join(store.wikiDir, "index.md"), "utf8");
+    assert.equal(index, wiki.rebuildIndex());
+    assert.ok(index.includes("- [[alpha|Alpha]] — "));
+    assert.ok(index.includes("- [[beta|Beta]] — "));
+    assert.ok(index.includes("- [[gamma|Gamma]] — "));
+  });
+
+  it("rebuilds the batch index after upserts and before link repair", async (t) => {
+    const { store, notes, wiki } = makeStores(makeTempDir(t));
+    const note = notes.create({ body: "Alpha rule", sessionId: "sess-1", tags: ["alpha"] });
+    wiki.upsert({ slug: "guide", title: "Guide", body: "# Guide\n\nSee [[old]]." });
+    new ContextManager(store).write("# Memory Index\n\n- [[old]]\n");
+
+    const order: string[] = [];
+    const originalUpsert = WikiStore.prototype.upsert;
+    const originalRebuild = WikiStore.prototype.rebuildIndex;
+    const originalRepair = WikiStore.prototype.repairLinks;
+    const upsertSpy = t.mock.method(WikiStore.prototype, "upsert", function (
+      this: WikiStore,
+      ...args: Parameters<WikiStore["upsert"]>
+    ) {
+      order.push("upsert");
+      return originalUpsert.apply(this, args);
+    });
+    const rebuildSpy = t.mock.method(WikiStore.prototype, "rebuildIndex", function (
+      this: WikiStore,
+      ...args: Parameters<WikiStore["rebuildIndex"]>
+    ) {
+      order.push("rebuildIndex");
+      return originalRebuild.apply(this, args);
+    });
+    const repairSpy = t.mock.method(WikiStore.prototype, "repairLinks", function (
+      this: WikiStore,
+      ...args: Parameters<WikiStore["repairLinks"]>
+    ) {
+      order.push("repairLinks");
+      return originalRepair.apply(this, args);
+    });
+
+    const result = await consolidateWiki(
+      store,
+      scriptedConsolidate(() => ({
+        pages: [
+          {
+            slug: "alpha",
+            title: "Alpha",
+            body: `# Alpha\n\n${note.body} (${note.id})`,
+            source_notes: [note.id],
+            source_events: [],
+          },
+        ],
+        archive_notes: [note.id],
+        link_repairs: { old: "alpha" },
+      })),
+    );
+
+    assert.equal(result.pages_upserted, 1);
+    assert.equal(result.links_repaired, 2);
+    assert.equal(upsertSpy.mock.callCount(), 1);
+    assert.equal(upsertSpy.mock.calls[0].arguments[0].rebuildIndex, false);
+    assert.equal(repairSpy.mock.callCount(), 1);
+    assert.deepEqual(order, ["upsert", "rebuildIndex", "repairLinks", "rebuildIndex"]);
+    assert.ok(wiki.get("guide").body.includes("[[alpha]]"));
+    assert.ok(readFileSync(path.join(store.wikiDir, "index.md"), "utf8").includes("[[alpha|Alpha]]"));
   });
 });
 

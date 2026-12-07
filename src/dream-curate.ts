@@ -29,6 +29,9 @@ export const WIKI_BASE_SCORE = 20.0;
 export const MAX_SUMMARY_CHARS = 160;
 export const MAX_LINE_CITATIONS = 3;
 export const SECONDS_PER_DAY = 86400.0;
+export const EXTERNAL_MAX_CANDIDATES = 100;
+export const EXTERNAL_MAX_WIKI_PAGES = 100;
+export const EXTERNAL_WIKI_BODY_MAX_CHARS = 500;
 
 export const CURATE_INSTRUCTIONS =
   "Curate a bounded MEMORY.md index from scored candidates. Return " +
@@ -709,6 +712,11 @@ function pageToPayload(page: WikiPage): Record<string, unknown> {
   };
 }
 
+function truncateCodePoints(text: string, maxChars: number): string {
+  const chars = Array.from(text);
+  return chars.length <= maxChars ? text : chars.slice(0, maxChars).join("");
+}
+
 function stringIdList(raw: unknown, fieldName: string): string[] {
   if (raw === undefined || raw === null) {
     return [];
@@ -761,13 +769,25 @@ export async function curateContext(store: MemStore, dreamer: Dreamer): Promise<
     existingPages.set(page.slug, page);
   }
 
+  const compact = !(dreamer instanceof ScriptedDreamer);
   const rawCandidates: CurateCandidate[] = [
     ...[...activeNotes.values()].map(noteToCandidate),
     ...[...existingPages.values()].map(pageToCandidate),
   ];
   const notesPayload = new Map<string, CurateCandidate>();
-  for (const [noteId, note] of allNotes) {
-    notesPayload.set(noteId, noteToCandidate(note));
+  if (compact) {
+    for (const page of existingPages.values()) {
+      for (const noteId of page.source_notes) {
+        const note = allNotes.get(noteId);
+        if (note !== undefined && !notesPayload.has(noteId)) {
+          notesPayload.set(noteId, noteToCandidate(note));
+        }
+      }
+    }
+  } else {
+    for (const [noteId, note] of allNotes) {
+      notesPayload.set(noteId, noteToCandidate(note));
+    }
   }
   const reference = referenceTime(rawCandidates.map((item) => item.updated_at));
   for (const item of rawCandidates) {
@@ -775,18 +795,48 @@ export async function curateContext(store: MemStore, dreamer: Dreamer): Promise<
   }
   rawCandidates.sort((a, b) => compareScored(a, b));
 
+  let candidatesPayload = rawCandidates;
+  let wikiPagesPayload = [...existingPages.values()].map(pageToPayload);
+  if (compact) {
+    const wikiScores = new Map<string, number>();
+    for (const item of rawCandidates) {
+      if (item.kind === "wiki" && typeof item.slug === "string" && typeof item.score === "number") {
+        wikiScores.set(item.slug, item.score);
+      }
+    }
+    candidatesPayload = rawCandidates
+      .slice(0, EXTERNAL_MAX_CANDIDATES)
+      .map((candidate) =>
+        candidate.kind === "wiki"
+          ? { ...candidate, body: truncateCodePoints(candidate.body, EXTERNAL_WIKI_BODY_MAX_CHARS) }
+          : candidate,
+      );
+    wikiPagesPayload = [...existingPages.values()]
+      .sort((a, b) => {
+        const diff = (wikiScores.get(b.slug) ?? 0) - (wikiScores.get(a.slug) ?? 0);
+        return diff !== 0 ? diff : compareCodePoints(a.slug, b.slug);
+      })
+      .slice(0, EXTERNAL_MAX_WIKI_PAGES)
+      .map((page) => ({
+        ...pageToPayload(page),
+        body: truncateCodePoints(page.body, EXTERNAL_WIKI_BODY_MAX_CHARS),
+      }));
+  }
+
   const currentMemory = context.load(false);
-  const payload: CuratePayload = {
+  const fullPayload: CuratePayload = {
     instructions: CURATE_INSTRUCTIONS,
     current_memory_md: currentMemory,
     budget: {
       max_context_lines: config.max_context_lines,
       max_context_bytes: config.max_context_bytes,
     },
-    candidates: rawCandidates,
+    candidates: candidatesPayload,
     all_notes: [...notesPayload.values()],
-    wiki_pages: [...existingPages.values()].map(pageToPayload),
+    wiki_pages: wikiPagesPayload,
   };
+  const { all_notes: _allNotes, ...compactPayload } = fullPayload;
+  const payload: Record<string, unknown> = compact ? compactPayload : fullPayload;
   const response: unknown = await dreamer.completeJson("curate", payload);
   if (!isPlainObject(response)) {
     throw new DreamerError(`Curate response must be a JSON object, got ${typeName(response)}`);
@@ -863,7 +913,11 @@ export async function curateContext(store: MemStore, dreamer: Dreamer): Promise<
       body: page.body,
       sourceNotes: page.source_notes,
       sourceEvents: page.source_events,
+      rebuildIndex: false,
     });
+  }
+  if (validatedPages.length > 0) {
+    wiki.rebuildIndex();
   }
 
   const remainingBroken = context.brokenLinks(memoryMd);

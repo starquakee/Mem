@@ -232,6 +232,122 @@ describe("auditNotes payload", () => {
   });
 });
 
+describe("auditNotes external dreamer payload compaction", () => {
+  it("skips completeJson on direct external calls when there are 0 active notes", async (t) => {
+    const empty = makeStores(makeTempDir(t));
+    let calls = 0;
+    const external: Dreamer = {
+      async completeJson() {
+        calls += 1;
+        return { corrections: [] };
+      },
+    };
+
+    const emptyResult = await auditNotes(empty.store, external);
+    assert.deepEqual(emptyResult.toDict(), { checked: 0, corrected: 0, items: [] });
+    assert.equal(calls, 0);
+
+    const staleOnly = makeStores(makeTempDir(t));
+    staleOnly.notes.create({ body: "Archived note", sessionId: "sess-1", status: "stale" });
+    const staleResult = await auditNotes(staleOnly.store, external);
+    assert.deepEqual(staleResult.toDict(), { checked: 0, corrected: 0, items: [] });
+    assert.equal(calls, 0);
+
+    staleOnly.notes.create({ body: "Active note", sessionId: "sess-1" });
+    const activeResult = await auditNotes(staleOnly.store, external);
+    assert.deepEqual(activeResult.toDict(), { checked: 1, corrected: 0, items: [] });
+    assert.equal(calls, 1);
+  });
+
+  it("caps session_events to cited ±5 plus 40 recent events and truncates content to 2,000 code points", async (t) => {
+    const { store, transcripts, notes } = makeStores(makeTempDir(t));
+    for (let seq = 1; seq <= 80; seq += 1) {
+      const content =
+        seq === 1 ? "x".repeat(2500) : seq === 10 ? "🚀".repeat(2100) : `Event ${seq}`;
+      transcripts.append("sess-long", "assistant", "message", content);
+    }
+    for (let seq = 1; seq <= 6; seq += 1) {
+      transcripts.append("sess-recent", "user", "message", seq === 1 ? "y".repeat(2500) : `Recent ${seq}`);
+    }
+    for (let seq = 1; seq <= 5; seq += 1) {
+      transcripts.append("sess-stale", "user", "message", `Stale ${seq}`);
+    }
+
+    const cited = notes.create({
+      body: "Cited note",
+      sessionId: "sess-long",
+      sourceEvents: ["sess-long:evt_000010"],
+    });
+    notes.create({ body: "Uncited note", sessionId: "sess-recent" });
+    notes.create({ body: "Stale note", sessionId: "sess-stale", status: "stale" });
+
+    let externalPayload: AuditPayload | undefined;
+    const external: Dreamer = {
+      async completeJson(stage, payload) {
+        assert.equal(stage, "audit");
+        externalPayload = payload as unknown as AuditPayload;
+        return { corrections: [] };
+      },
+    };
+
+    const externalResult = await auditNotes(store, external);
+    assert.deepEqual(externalResult.toDict(), { checked: 2, corrected: 0, items: [] });
+    assert.ok(externalPayload);
+    assert.deepEqual(Object.keys(externalPayload.session_events).sort(), ["sess-long", "sess-recent"]);
+
+    const expectedLongSeqs = [
+      ...Array.from({ length: 11 }, (_, i) => i + 5),
+      ...Array.from({ length: 40 }, (_, i) => i + 41),
+    ];
+    assert.deepEqual(
+      externalPayload.session_events["sess-long"].map((event) => event.seq),
+      expectedLongSeqs,
+    );
+    assert.deepEqual(
+      externalPayload.session_events["sess-recent"].map((event) => event.seq),
+      [1, 2, 3, 4, 5, 6],
+    );
+
+    for (const sessionEvents of Object.values(externalPayload.session_events)) {
+      for (const event of sessionEvents) {
+        assert.ok(typeof event.content === "string");
+        assert.ok(Array.from(event.content).length <= 2000);
+      }
+    }
+
+    const citedEvent = externalPayload.session_events["sess-long"].find(
+      (event) => event.ref === "sess-long:evt_000010",
+    );
+    assert.ok(citedEvent);
+    assert.equal(citedEvent.content, "🚀".repeat(2000));
+    assert.equal(externalPayload.session_events["sess-recent"][0].content, "y".repeat(2000));
+
+    const citedNote = externalPayload.notes.find((note) => note.id === cited.id);
+    assert.ok(citedNote);
+    assert.equal(citedNote.resolved_events[0].content, "🚀".repeat(2000));
+
+    let scriptedPayload: AuditPayload | undefined;
+    const scripted = new ScriptedDreamer({
+      handlers: {
+        audit: (payload) => {
+          scriptedPayload = payload as unknown as AuditPayload;
+          return { corrections: [] };
+        },
+      },
+    });
+    await auditNotes(store, scripted);
+
+    assert.ok(scriptedPayload);
+    assert.equal(scriptedPayload.session_events["sess-long"].length, 80);
+    assert.equal(scriptedPayload.session_events["sess-long"][0].content, "x".repeat(2500));
+    assert.equal(scriptedPayload.session_events["sess-long"][9].content, "🚀".repeat(2100));
+    assert.equal(scriptedPayload.session_events["sess-recent"][0].content, "y".repeat(2500));
+    const scriptedCited = scriptedPayload.notes.find((note) => note.id === cited.id);
+    assert.ok(scriptedCited);
+    assert.equal(scriptedCited.resolved_events[0].content, "🚀".repeat(2100));
+  });
+});
+
 describe("auditNotes LLM corrections", () => {
   it("applies an LLM-proposed correction and appends new evidence provenance", async (t) => {
     const { store, transcripts, notes } = makeStores(makeTempDir(t));

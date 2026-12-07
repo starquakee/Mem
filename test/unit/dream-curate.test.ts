@@ -259,6 +259,158 @@ describe("curateContext payload", () => {
     assert.ok((byId.get(high.id)?.score ?? 0) > (byId.get(low.id)?.score ?? 0));
     assert.ok((byId.get("wiki:db")?.score ?? 0) > (byId.get(low.id)?.score ?? 0));
   });
+
+  it("omits all_notes and caps candidates and wiki_pages for external dreamers while ScriptedDreamer keeps full payloads", async (t) => {
+    const { store, notes, wiki } = makeStores(makeTempDir(t));
+    const verified = Array.from({ length: 20 }, (_, i) =>
+      notes.create({
+        body: `Verified rule ${i}`,
+        sessionId: "sess-1",
+        tags: ["rules"],
+        status: "verified",
+      }),
+    );
+    for (const note of verified) {
+      notes.update(note.id, { incrementUse: true });
+      notes.update(note.id, { incrementUse: true });
+    }
+    for (let i = 0; i < 100; i += 1) {
+      notes.create({ body: `Unverified note ${i}`, sessionId: "sess-1" });
+    }
+    for (let i = 0; i < 30; i += 1) {
+      notes.create({ body: `Stale note ${i}`, sessionId: "sess-1", status: "stale" });
+    }
+    for (let i = 0; i < 110; i += 1) {
+      const slug = `topic-${String(i).padStart(3, "0")}`;
+      wiki.upsert({
+        slug,
+        title: `Topic ${i}`,
+        body: `# Topic ${i}\n\n${"🚀".repeat(600)} summary ${i}.`,
+        sourceNotes: i % 2 === 0 ? [verified[(i / 2) % verified.length].id] : [],
+      });
+    }
+
+    let externalPayload: Record<string, unknown> | undefined;
+    const externalResult = await curateContext(store, {
+      async completeJson(stage, payload) {
+        assert.equal(stage, "curate");
+        externalPayload = payload;
+        return { memory_md: payload.current_memory_md, promoted: [], demoted: [] };
+      },
+    });
+
+    assert.ok(externalPayload);
+    assert.equal(externalResult.candidates, 230);
+    assert.equal(Object.hasOwn(externalPayload, "all_notes"), false);
+    assert.equal(externalPayload.all_notes, undefined);
+
+    const externalCandidates = externalPayload.candidates as CuratePayload["candidates"];
+    const externalWikiPages = externalPayload.wiki_pages as CuratePayload["wiki_pages"];
+    assert.equal(externalCandidates.length, 100);
+    assert.equal(externalWikiPages.length, 100);
+
+    const externalScores = externalCandidates.map((item) => item.score ?? 0);
+    assert.deepEqual(externalScores, [...externalScores].sort((a, b) => b - a));
+    for (const candidate of externalCandidates) {
+      if (candidate.kind === "wiki") {
+        assert.ok(Array.from(candidate.body).length <= 500);
+      }
+    }
+    for (const page of externalWikiPages) {
+      assert.ok(typeof page.body === "string");
+      assert.ok(Array.from(page.body).length <= 500);
+    }
+
+    let scriptedPayload: CuratePayload | undefined;
+    await curateContext(
+      store,
+      scriptedCurate((payload) => {
+        scriptedPayload = payload as unknown as CuratePayload;
+        return { memory_md: payload.current_memory_md, promoted: [], demoted: [] };
+      }),
+    );
+
+    assert.ok(scriptedPayload);
+    assert.equal(scriptedPayload.all_notes.length, 150);
+    assert.equal(scriptedPayload.candidates.length, 230);
+    assert.equal(scriptedPayload.wiki_pages.length, 110);
+    assert.ok(scriptedPayload.wiki_pages.every((page) => Array.from(page.body as string).length > 600));
+
+    const expectedTopCandidateIds = scriptedPayload.candidates.slice(0, 100).map((item) => item.id);
+    assert.deepEqual(
+      externalCandidates.map((item) => item.id),
+      expectedTopCandidateIds,
+    );
+
+    const expectedTopWikiSlugs = scriptedPayload.candidates
+      .filter((item) => item.kind === "wiki")
+      .slice(0, 100)
+      .map((item) => item.slug);
+    assert.deepEqual(
+      externalWikiPages.map((page) => page.slug),
+      expectedTopWikiSlugs,
+    );
+    const topIndex = Number(String(expectedTopWikiSlugs[0]).slice(-3));
+    const topFullBody = `# Topic ${topIndex}\n\n${"🚀".repeat(600)} summary ${topIndex}.`;
+    assert.equal(externalWikiPages[0].body, Array.from(topFullBody).slice(0, 500).join(""));
+  });
+
+  it("passes rebuildIndex: false to wiki upserts and rebuilds the index once before writing MEMORY.md", async (t) => {
+    const { store, notes, wiki } = makeStores(makeTempDir(t));
+    notes.create({ body: "Detail A", sessionId: "sess-1", tags: ["topic-a"] });
+    notes.create({ body: "Detail B", sessionId: "sess-1", tags: ["topic-b"] });
+
+    const order: string[] = [];
+    const originalUpsert = WikiStore.prototype.upsert;
+    const originalRebuild = WikiStore.prototype.rebuildIndex;
+    const originalWrite = ContextManager.prototype.write;
+    const upsertSpy = t.mock.method(WikiStore.prototype, "upsert", function (
+      this: WikiStore,
+      ...args: Parameters<WikiStore["upsert"]>
+    ) {
+      order.push("upsert");
+      return originalUpsert.apply(this, args);
+    });
+    const rebuildSpy = t.mock.method(WikiStore.prototype, "rebuildIndex", function (
+      this: WikiStore,
+      ...args: Parameters<WikiStore["rebuildIndex"]>
+    ) {
+      order.push("rebuildIndex");
+      return originalRebuild.apply(this, args);
+    });
+    t.mock.method(ContextManager.prototype, "write", function (
+      this: ContextManager,
+      ...args: Parameters<ContextManager["write"]>
+    ) {
+      order.push("writeMemory");
+      return originalWrite.apply(this, args);
+    });
+
+    const result = await curateContext(store, new ScriptedDreamer());
+
+    assert.deepEqual(result.wiki_upserted, ["topic-a", "topic-b"]);
+    assert.equal(upsertSpy.mock.callCount(), 2);
+    for (const call of upsertSpy.mock.calls) {
+      assert.equal(call.arguments[0].rebuildIndex, false);
+    }
+    assert.equal(rebuildSpy.mock.callCount(), 1);
+    assert.deepEqual(order, ["upsert", "upsert", "rebuildIndex", "writeMemory"]);
+    const index = readFileSync(path.join(store.wikiDir, "index.md"), "utf8");
+    assert.ok(index.includes("[[topic-a|Topic A]]"));
+    assert.ok(index.includes("[[topic-b|Topic B]]"));
+    assert.equal(wiki.danglingLinks().length, 0);
+  });
+
+  it("does not rebuild wiki/index.md when no wiki pages are upserted", async (t) => {
+    const { store, notes } = makeStores(makeTempDir(t));
+    notes.create({ body: "Verified rule", sessionId: "sess-1", status: "verified" });
+    const rebuildSpy = t.mock.method(WikiStore.prototype, "rebuildIndex");
+
+    const result = await curateContext(store, new ScriptedDreamer());
+
+    assert.deepEqual(result.wiki_upserted, []);
+    assert.equal(rebuildSpy.mock.callCount(), 0);
+  });
 });
 
 describe("deterministic curateContext", () => {

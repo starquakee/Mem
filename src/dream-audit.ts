@@ -18,6 +18,9 @@ export const AUDIT_INSTRUCTIONS =
   "new_status to verified (confirmed or corrected), stale (obsolete), or unverified, " +
   "and cite an existing <session_id>:<event_id> ref in evidence_event. " +
   "Return an empty corrections list when every note is accurate.";
+export const AUDIT_EVENT_CONTENT_MAX_CHARS = 2000;
+export const AUDIT_CITED_EVENT_CONTEXT = 5;
+export const AUDIT_RECENT_EVENTS_PER_SESSION = 40;
 
 export interface AuditItem extends Record<string, unknown> {
   note_id: string;
@@ -216,7 +219,16 @@ function compareCodePoints(a: string, b: string): number {
   }
 }
 
-function serializeEventForPayload(event: TranscriptEvent, ref: string): AuditPayloadEvent {
+function truncateCodePoints(text: string, maxChars: number): string {
+  const chars = Array.from(text);
+  return chars.length <= maxChars ? text : chars.slice(0, maxChars).join("");
+}
+
+function serializeEventForPayload(
+  event: TranscriptEvent,
+  ref: string,
+  maxContentChars?: number,
+): AuditPayloadEvent {
   return {
     ref,
     resolved: true,
@@ -226,15 +238,22 @@ function serializeEventForPayload(event: TranscriptEvent, ref: string): AuditPay
     timestamp: event.timestamp,
     role: event.role,
     kind: event.kind,
-    content: event.content,
+    content:
+      maxContentChars === undefined
+        ? event.content
+        : truncateCodePoints(event.content, maxContentChars),
     metadata: { ...event.metadata },
   };
 }
 
-function resolveSourceEvent(transcripts: TranscriptStore, ref: string): AuditPayloadEvent {
+function resolveSourceEvent(
+  transcripts: TranscriptStore,
+  ref: string,
+  maxContentChars?: number,
+): AuditPayloadEvent {
   try {
     const event = transcripts.getEvent(ref);
-    return serializeEventForPayload(event, ref);
+    return serializeEventForPayload(event, ref, maxContentChars);
   } catch (err) {
     if (err instanceof TranscriptError) {
       return {
@@ -249,7 +268,11 @@ function resolveSourceEvent(transcripts: TranscriptStore, ref: string): AuditPay
   }
 }
 
-function noteToPayload(note: MemoryNote, transcripts: TranscriptStore): AuditPayloadNote {
+function noteToPayload(
+  note: MemoryNote,
+  transcripts: TranscriptStore,
+  maxContentChars?: number,
+): AuditPayloadNote {
   return {
     id: note.id,
     session_id: note.session_id,
@@ -260,18 +283,46 @@ function noteToPayload(note: MemoryNote, transcripts: TranscriptStore): AuditPay
     created_at: note.created_at,
     updated_at: note.updated_at,
     source_events: [...note.source_events],
-    resolved_events: note.source_events.map((ref) => resolveSourceEvent(transcripts, ref)),
+    resolved_events: note.source_events.map((ref) =>
+      resolveSourceEvent(transcripts, ref, maxContentChars),
+    ),
   };
+}
+
+function selectAuditSessionEvents(
+  sessionId: string,
+  events: readonly TranscriptEvent[],
+  citedRefs: ReadonlySet<string>,
+): TranscriptEvent[] {
+  const included = new Set<number>();
+  const recentStart = Math.max(0, events.length - AUDIT_RECENT_EVENTS_PER_SESSION);
+  for (let index = recentStart; index < events.length; index += 1) {
+    included.add(index);
+  }
+  for (let index = 0; index < events.length; index += 1) {
+    if (!citedRefs.has(`${sessionId}:${events[index].id}`)) {
+      continue;
+    }
+    const start = Math.max(0, index - AUDIT_CITED_EVENT_CONTEXT);
+    const end = Math.min(events.length - 1, index + AUDIT_CITED_EVENT_CONTEXT);
+    for (let cursor = start; cursor <= end; cursor += 1) {
+      included.add(cursor);
+    }
+  }
+  return [...included].sort((a, b) => a - b).map((index) => events[index]);
 }
 
 function collectSessionEvents(
   transcripts: TranscriptStore,
   activeNotes: Iterable<MemoryNote>,
+  compact: boolean,
 ): Record<string, AuditPayloadEvent[]> {
   const sessionIds = new Set<string>();
+  const citedRefs = new Set<string>();
   for (const note of activeNotes) {
     sessionIds.add(note.session_id);
     for (const ref of note.source_events) {
+      citedRefs.add(ref);
       const sepIndex = ref.lastIndexOf(":");
       if (sepIndex > 0) {
         sessionIds.add(ref.slice(0, sepIndex));
@@ -293,8 +344,13 @@ function collectSessionEvents(
       }
       throw err;
     }
-    eventsBySession[sessionId] = events.map((event) =>
-      serializeEventForPayload(event, `${sessionId}:${event.id}`),
+    const selected = compact ? selectAuditSessionEvents(sessionId, events, citedRefs) : events;
+    eventsBySession[sessionId] = selected.map((event) =>
+      serializeEventForPayload(
+        event,
+        `${sessionId}:${event.id}`,
+        compact ? AUDIT_EVENT_CONTENT_MAX_CHARS : undefined,
+      ),
     );
   }
   return { ...eventsBySession };
@@ -709,11 +765,18 @@ export async function auditNotes(store: MemStore, dreamer: Dreamer): Promise<Aud
     }
   }
 
+  const compact = !(dreamer instanceof ScriptedDreamer);
+  if (compact && activeNotes.size === 0) {
+    return new AuditResult({ checked: 0, corrected: 0 });
+  }
+
   const activeList = [...activeNotes.values()];
   const payload: AuditPayload = {
     instructions: AUDIT_INSTRUCTIONS,
-    notes: activeList.map((note) => noteToPayload(note, transcripts)),
-    session_events: collectSessionEvents(transcripts, activeList),
+    notes: activeList.map((note) =>
+      noteToPayload(note, transcripts, compact ? AUDIT_EVENT_CONTENT_MAX_CHARS : undefined),
+    ),
+    session_events: collectSessionEvents(transcripts, activeList, compact),
   };
   const response: unknown = await dreamer.completeJson("audit", payload);
   if (!isPlainObject(response)) {

@@ -60,6 +60,7 @@ export interface UpsertWikiPageOptions {
   body: string;
   sourceNotes?: Iterable<string>;
   sourceEvents?: Iterable<string>;
+  rebuildIndex?: boolean;
 }
 
 export interface BloatCheck {
@@ -343,6 +344,9 @@ export class WikiStore {
       options.sourceNotes === undefined ? [] : coerceStrList("source_notes", options.sourceNotes);
     const cleanEvents =
       options.sourceEvents === undefined ? [] : coerceStrList("source_events", options.sourceEvents);
+    if (options.rebuildIndex !== undefined && typeof options.rebuildIndex !== "boolean") {
+      throw new WikiError(`rebuildIndex must be a bool, got ${typeName(options.rebuildIndex)}`);
+    }
 
     const page: WikiPage = {
       slug: cleanSlug,
@@ -369,7 +373,9 @@ export class WikiStore {
       );
     }
     atomicWriteText(filePath, rendered);
-    this.rebuildIndex();
+    if (options.rebuildIndex !== false) {
+      this.rebuildIndex();
+    }
     return page;
   }
 
