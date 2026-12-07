@@ -42,3 +42,12 @@ Source PRD: tasks/prd-production-hardening.md
   - `scripts/ralph/validate.sh US-204` -> PASS (783 unit tests)
   - 3x `mcp.test.js` + `cli.test.js` -> PASS (zero flake)
 ---
+
+## 2026-12-07 18:02 CST - US-205
+- Implemented: Dashboard `#notes` browser panel (`All`/`Verified`/`Unverified`/`Stale` tabs, full Markdown rendering, tags, use counts, clickable transcript provenance chips, bidirectional Wiki `source_notes` jump), removed `backdrop-filter: blur(8px)` and decorative `radial-gradient` slop, kept all font sizes >= 13px and strict SHA-256 CSP; verified live in desktop browser including jump to `cl-s2:evt_000100`.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-205` -> PASS (784 unit tests)
+  - `node --test .test-build/test/unit/web.test.js` -> PASS (9/9)
+  - Live desktop browser verification -> PASS
+---

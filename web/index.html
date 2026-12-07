@@ -37,8 +37,6 @@
       margin: 0;
       color: var(--ink);
       background-color: var(--paper);
-      background-image: radial-gradient(rgba(29, 27, 22, 0.05) 0.55px, transparent 0.55px);
-      background-size: 7px 7px;
       font-family: var(--font-sans);
       font-size: 15px;
       line-height: 1.55;
@@ -139,8 +137,7 @@
       position: sticky;
       top: 0;
       z-index: 30;
-      background: rgba(243, 239, 230, 0.94);
-      backdrop-filter: blur(8px);
+      background: var(--paper);
       border-bottom: 1px solid var(--rule);
     }
     .topnav-inner { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 9px 0; }
@@ -177,6 +174,7 @@
     .section:nth-of-type(3) { animation-delay: 140ms; }
     .section:nth-of-type(4) { animation-delay: 210ms; }
     .section:nth-of-type(5) { animation-delay: 280ms; }
+    .section:nth-of-type(6) { animation-delay: 350ms; }
 
     @keyframes rise {
       from { opacity: 0; transform: translateY(12px); }
@@ -302,7 +300,7 @@
     .wiki-link:hover { background: var(--blue-bg); text-decoration-style: solid; }
     .wiki-link.dangling { color: var(--red); background: var(--red-bg); }
 
-    .graph-wrap { position: relative; background: radial-gradient(circle at 50% 45%, #fbf9f4 0%, #f1ece1 100%); }
+    .graph-wrap { position: relative; background: var(--surface-alt); }
     .graph-svg { display: block; width: 100%; height: 470px; touch-action: none; user-select: none; }
     .graph-controls { display: flex; gap: 6px; align-items: center; }
     .graph-legend { display: flex; gap: 16px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--rule); font-size: 13.5px; color: var(--muted); background: var(--surface-alt); }
@@ -369,6 +367,26 @@
     .chain-dot.bad { background: var(--red); }
     .session-tab.active .chain-dot { background: #7fd3a8; }
     .session-tab.active .chain-dot.bad { background: #ff9a8f; }
+
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-soft); }
+    .status-dot.verified { background: var(--green); }
+    .status-dot.unverified { background: var(--amber); }
+    .status-dot.stale { background: var(--muted); }
+    .session-tab.active .status-dot { background: var(--paper); }
+    .session-tab.active .status-dot.verified { background: #7fd3a8; }
+    .session-tab.active .status-dot.unverified { background: #f2c078; }
+    .session-tab.active .status-dot.stale { background: #c5beb0; }
+
+    .notes-list { display: grid; gap: 12px; max-height: 640px; overflow-y: auto; padding-right: 4px; }
+    .note-card { border: 1px solid var(--rule); background: var(--surface); box-shadow: var(--shadow); transition: border-color 200ms ease, box-shadow 200ms ease; }
+    .note-card.flash { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue-bg); }
+    .note-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 14px; background: var(--surface-alt); border-bottom: 1px solid var(--rule); font-size: 13.5px; }
+    .note-id { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
+    .note-uses { font-family: var(--font-mono); font-size: 13px; color: var(--ink-soft); }
+    .note-body { padding: 12px 14px; }
+    .note-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 14px; border-top: 1px dashed var(--rule); background: var(--surface-alt); font-size: 13.5px; }
+    .note-foot-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .note-foot-label { font-size: 13px; font-weight: 600; color: var(--muted); }
 
     .timeline { position: relative; display: grid; gap: 12px; padding-left: 22px; max-height: 640px; overflow-y: auto; }
     .timeline::before { content: ""; position: absolute; left: 6px; top: 6px; bottom: 6px; width: 1px; background: var(--rule-strong); }
@@ -485,6 +503,7 @@
       <a href="#strata">Overview</a>
       <a href="#context">Context Budget</a>
       <a href="#wiki">Wiki Graph</a>
+      <a href="#notes">Notes</a>
       <a href="#transcripts">Transcripts</a>
       <a href="#dreams">Dream Runs</a>
       <span class="topnav-status" id="load-status" role="status">Connecting…</span>
@@ -579,6 +598,14 @@
         </div>
       </section>
 
+      <section class="section" id="notes" aria-labelledby="notes-heading">
+        <div class="section-head">
+          <h2 id="notes-heading">Memory Notes</h2>
+        </div>
+        <div class="session-tabs" id="notes-tabs" role="tablist" aria-label="Note status filter"></div>
+        <div class="notes-list" id="notes-list"></div>
+      </section>
+
       <section class="section" id="transcripts" aria-labelledby="transcripts-heading">
         <div class="section-head">
           <h2 id="transcripts-heading">Transcripts</h2>
@@ -626,6 +653,7 @@
         selectedSession: null,
         selectedSlug: null,
         selectedRunId: null,
+        notesFilter: "all",
         diffMode: "diff",
       };
 
@@ -1278,7 +1306,13 @@
         prov.appendChild(el("div", "prov-label", "Sources"));
         const notesRow = el("div", "chip-row");
         if (page.source_notes.length) {
-          for (const noteId of page.source_notes) notesRow.appendChild(el("span", "chip", noteId));
+          for (const noteId of page.source_notes) {
+            const chip = el("button", "chip", noteId);
+            chip.type = "button";
+            chip.title = "Jump to memory note";
+            chip.addEventListener("click", () => jumpToNote(noteId));
+            notesRow.appendChild(chip);
+          }
         } else {
           notesRow.appendChild(el("span", "reader-empty", "No source notes recorded."));
         }
@@ -1298,6 +1332,132 @@
         }
         prov.appendChild(eventsRow);
         host.appendChild(prov);
+      }
+
+      const NOTE_FILTERS = [
+        ["all", "All"],
+        ["verified", "Verified"],
+        ["unverified", "Unverified"],
+        ["stale", "Stale"],
+      ];
+
+      function noteStatusPillClass(status) {
+        if (status === "verified") return "pill ok";
+        if (status === "unverified") return "pill warn";
+        return "pill";
+      }
+
+      function renderNotes() {
+        const tabs = document.getElementById("notes-tabs");
+        tabs.replaceChildren();
+        const notes = state.notes?.notes || [];
+        const counts = { all: notes.length, verified: 0, unverified: 0, stale: 0 };
+        for (const note of notes) {
+          if (note.status === "verified" || note.status === "unverified" || note.status === "stale") {
+            counts[note.status]++;
+          }
+        }
+        for (const [key, label] of NOTE_FILTERS) {
+          const tab = el("button", "session-tab");
+          tab.type = "button";
+          tab.setAttribute("role", "tab");
+          const active = state.notesFilter === key;
+          tab.setAttribute("aria-selected", String(active));
+          if (active) tab.classList.add("active");
+          if (key !== "all") {
+            tab.appendChild(el("span", `status-dot ${key}`));
+          }
+          tab.appendChild(el("span", "", label));
+          tab.appendChild(el("span", "", `(${fmtInt(counts[key])})`));
+          tab.addEventListener("click", () => {
+            state.notesFilter = key;
+            renderNotes();
+          });
+          tabs.appendChild(tab);
+        }
+        renderNotesList();
+      }
+
+      function renderNotesList() {
+        const host = document.getElementById("notes-list");
+        host.replaceChildren();
+        const notes = state.notes?.notes || [];
+        const filtered = state.notesFilter === "all"
+          ? notes
+          : notes.filter((note) => note.status === state.notesFilter);
+
+        if (!notes.length) {
+          host.appendChild(el("div", "empty-state", "No memory notes recorded yet."));
+          return;
+        }
+        if (!filtered.length) {
+          host.appendChild(el("div", "empty-state", `No ${state.notesFilter} notes.`));
+          return;
+        }
+
+        const fragment = document.createDocumentFragment();
+        for (const note of filtered) {
+          const card = el("article", "note-card");
+          card.id = `note-${note.id}`;
+
+          const head = el("div", "note-head");
+          head.appendChild(el("span", "note-id", note.id));
+          head.appendChild(el("span", noteStatusPillClass(note.status), note.status));
+          const uses = Number(note.use_count || 0);
+          head.appendChild(el("span", "note-uses", `${fmtInt(uses)} ${uses === 1 ? "use" : "uses"}`));
+          head.appendChild(el("span", "event-time", fmtTime(note.updated_at || note.created_at)));
+          card.appendChild(head);
+
+          const body = el("div", "markdown-view note-body");
+          renderMarkdown(body, note.body);
+          card.appendChild(body);
+
+          const tags = Array.isArray(note.tags) ? note.tags : [];
+          const sources = Array.isArray(note.source_events) ? note.source_events : [];
+          if (tags.length || sources.length) {
+            const foot = el("div", "note-foot");
+            if (tags.length) {
+              const tagsGroup = el("div", "note-foot-group");
+              tagsGroup.appendChild(el("span", "note-foot-label", "Tags"));
+              for (const tag of tags) {
+                tagsGroup.appendChild(el("span", "tag", tag));
+              }
+              foot.appendChild(tagsGroup);
+            }
+            if (sources.length) {
+              const sourcesGroup = el("div", "note-foot-group");
+              sourcesGroup.appendChild(el("span", "note-foot-label", "Sources"));
+              for (const ref of sources) {
+                const chip = el("button", "chip", ref);
+                chip.type = "button";
+                chip.title = "Jump to transcript event";
+                chip.addEventListener("click", () => jumpToEvent(ref));
+                sourcesGroup.appendChild(chip);
+              }
+              foot.appendChild(sourcesGroup);
+            }
+            card.appendChild(foot);
+          }
+
+          fragment.appendChild(card);
+        }
+        host.appendChild(fragment);
+      }
+
+      function jumpToNote(noteId) {
+        const notes = state.notes?.notes || [];
+        const note = notes.find((item) => item.id === noteId);
+        if (note && state.notesFilter !== "all" && note.status !== state.notesFilter) {
+          state.notesFilter = "all";
+          renderNotes();
+        }
+        const target = document.getElementById(`note-${noteId}`);
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          target.classList.add("flash");
+          window.setTimeout(() => target.classList.remove("flash"), 2200);
+        }
+        document.getElementById("notes").scrollIntoView({ behavior: "smooth", block: "start" });
       }
 
       function renderTranscripts() {
@@ -1650,6 +1810,7 @@
           renderContext();
           renderGraph();
           renderWikiReader();
+          renderNotes();
           renderTranscripts();
           renderDreamRuns();
           status.textContent = `Updated ${new Date().toLocaleTimeString("en-US", { hour12: false })}`;

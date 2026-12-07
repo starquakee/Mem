@@ -129,7 +129,7 @@
         "Typecheck and focused tests pass."
       ],
       "priority": 5,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "ownedPaths": [
         "web/index.html",

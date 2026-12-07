@@ -197,20 +197,58 @@ describe("mem web dashboard", () => {
         "memory-viewer",
         "wiki-graph",
         "wiki-reader",
+        "notes",
+        "notes-tabs",
+        "notes-list",
         "transcript-timeline",
         "dream-run-list",
         "dream-run-detail",
       ]) {
         assert.ok(html.includes(`id="${sectionId}"`), sectionId);
       }
+      assert.ok(html.includes('href="#notes"'));
       assert.ok(!/\son[a-z]+\s*=/i.test(html));
+      assert.ok(!/\sstyle\s*=/i.test(html));
       assert.ok(!/(?:src|href)\s*=\s*['"]https?:\/\//i.test(html));
       assert.ok(!html.includes("innerHTML"));
+      assert.ok(!html.includes("outerHTML"));
+      assert.ok(!html.includes("insertAdjacentHTML"));
+      assert.ok(!/backdrop-filter/i.test(html));
+      assert.ok(!/radial-gradient/i.test(html));
       assert.equal(html, fs.readFileSync(INDEX_HTML_PATH, "utf8"));
     }
 
     const expectedCsp = buildContentSecurityPolicy(fs.readFileSync(INDEX_HTML_PATH, "utf8"));
     assert.equal(server.contentSecurityPolicy, expectedCsp);
+  });
+
+  it("keeps dashboard script syntactically valid and typography >= 13px without visual slop", (t) => {
+    const html = fs.readFileSync(INDEX_HTML_PATH, "utf8");
+    assert.ok(html.includes('id="notes"'));
+    assert.ok(html.includes('href="#notes"'));
+    assert.ok(!html.includes("innerHTML"));
+    assert.ok(!html.includes("outerHTML"));
+    assert.ok(!html.includes("insertAdjacentHTML"));
+    assert.ok(!/\sstyle\s*=/i.test(html));
+    assert.ok(!/\son[a-z]+\s*=/i.test(html));
+    assert.ok(!/backdrop-filter/i.test(html));
+    assert.ok(!/radial-gradient/i.test(html));
+
+    const styleBlocks = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)];
+    assert.equal(styleBlocks.length, 1);
+    const css = styleBlocks[0]![1]!;
+    for (const match of css.matchAll(/font-size\s*:\s*([0-9.]+)px/gi)) {
+      const size = Number(match[1]);
+      assert.ok(size >= 13, `Expected font-size >= 13px, got ${match[0]}`);
+    }
+
+    const scriptBlocks = [...html.matchAll(/<script(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)];
+    assert.equal(scriptBlocks.length, 1);
+    const tempDir = makeTempDir(t);
+    const scriptPath = path.join(tempDir, "dashboard.js");
+    fs.writeFileSync(scriptPath, scriptBlocks[0]![1]!, "utf8");
+    const check = spawnSync(process.execPath, ["--check", scriptPath], { encoding: "utf8" });
+    assert.equal(check.status, 0, check.stderr);
   });
 
   it("builds hash-based CSP for inline blocks and ignores external scripts", () => {
