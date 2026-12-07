@@ -18,3 +18,11 @@ Source PRD: tasks/prd-production-hardening.md
   - `scripts/ralph/validate.sh US-201` -> PASS (772 unit tests)
   - Focused 5-file suite -> PASS (269 passed)
 ---
+
+## 2026-12-07 17:08 CST - US-202
+- Implemented: `CLIDreamer` `maxArgBytes` (default 65536) temp-file spill with guaranteed `finally` cleanup and `stdinMode` stdin piping; default read-only provider presets in `createDreamer` (`kimi --agent explore`, `claude --permission-mode plan --disallowedTools Edit,Write,NotebookEdit` with flags before `-p`) while preserving explicit `command` overrides; 8 new offline tests (111 in `llm.test.ts`, 780 unit total).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-202` -> PASS (780 unit tests)
+  - `npm run build:test && node --test .test-build/test/unit/llm.test.js` -> PASS (111 passed)
+---

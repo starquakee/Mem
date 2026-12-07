@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -22,6 +23,10 @@ import {
 
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const ENV_VARS = ["MEM_LLM_MODEL", "OPENAI_BASE_URL", "OPENAI_API_KEY"] as const;
+const DEFAULT_PROVIDER_COMMANDS = {
+  kimi: ["kimi", "--agent", "explore"],
+  claude: ["claude", "--permission-mode", "plan", "--disallowedTools", "Edit,Write,NotebookEdit"],
+} as const;
 
 function isolateEnv(t: TestContext): void {
   const saved = new Map<string, string | undefined>();
@@ -78,6 +83,24 @@ function failedProcess(error: Error & { code?: string }): childProcess.SpawnSync
   };
 }
 
+function listPromptTempDirs(): string[] {
+  return readdirSync(os.tmpdir())
+    .filter((name) => name.startsWith("mem-dream-prompt-"))
+    .sort();
+}
+
+function extractTempPromptPath(instruction: string): string {
+  const match = /"([^"]*mem-dream-prompt-[^"]*prompt\.md)"/.exec(instruction);
+  assert.ok(match, `instruction should reference a quoted temp prompt file, got: ${instruction}`);
+  const promptPath = match[1];
+  assert.equal(path.basename(promptPath), "prompt.md");
+  assert.ok(
+    path.dirname(promptPath).startsWith(path.join(os.tmpdir(), "mem-dream-prompt-")),
+    `temp prompt file should live under os.tmpdir(), got: ${promptPath}`,
+  );
+  return promptPath;
+}
+
 describe("createDreamer factory", () => {
   for (const [provider, expectedType] of [
     ["scripted", ScriptedDreamer],
@@ -119,7 +142,7 @@ describe("createDreamer factory", () => {
 
     const cli = createDreamer("claude", { timeout: 12 });
     assert.ok(cli instanceof CLIDreamer);
-    assert.deepEqual(cli.command, ["claude"]);
+    assert.deepEqual(cli.command, [...DEFAULT_PROVIDER_COMMANDS.claude]);
     assert.equal(cli.timeout, 12);
 
     const customCli = createDreamer("kimi", { command: ["kimi", "--agent-file", "dreamer.md"] });
@@ -139,11 +162,11 @@ describe("createDreamer factory", () => {
     assert.throws(() => createDreamer("scripted", [] as unknown as Record<string, unknown>), /options/);
   });
 
-  it("keeps the provider CLI command when options explicitly set command to undefined", () => {
+  it("uses the read-only provider preset when options explicitly set command to undefined", () => {
     for (const provider of ["kimi", "claude"] as const) {
       const dreamer = createDreamer(provider, { command: undefined });
       assert.ok(dreamer instanceof CLIDreamer);
-      assert.deepEqual(dreamer.command, [provider]);
+      assert.deepEqual(dreamer.command, [...DEFAULT_PROVIDER_COMMANDS[provider]]);
     }
   });
 });
@@ -769,16 +792,25 @@ describe("CLIDreamer", () => {
   });
 
   for (const provider of ["kimi", "claude"] as const) {
-    it(`runs ${provider} via createDreamer`, async (t) => {
+    it(`runs ${provider} via createDreamer with read-only flags before -p`, async (t) => {
       const dreamer = createDreamer(provider);
       assert.ok(dreamer instanceof CLIDreamer);
+      const expectedCommand = DEFAULT_PROVIDER_COMMANDS[provider];
+      assert.deepEqual(dreamer.command, [...expectedCommand]);
+
       const runMock = t.mock.method(childProcess, "spawnSync", () =>
         completedProcess('{"pages": []}'),
       );
       assert.deepEqual(await dreamer.completeJson("consolidate", {}), { pages: [] });
-      const [file, args] = runMock.mock.calls[0].arguments;
+      const [file, args, options] = runMock.mock.calls[0].arguments;
       assert.equal(file, provider);
-      assert.equal(args?.[0], "-p");
+      assert.ok(Array.isArray(args));
+      const flagCount = expectedCommand.length - 1;
+      assert.deepEqual(args.slice(0, flagCount), expectedCommand.slice(1));
+      assert.equal(args[flagCount], "-p");
+      assert.equal(args.length, flagCount + 2);
+      assert.match(args[flagCount + 1], /consolidate/);
+      assert.equal(options?.shell, false);
     });
   }
 
@@ -796,6 +828,246 @@ describe("CLIDreamer", () => {
     assert.deepEqual(args?.slice(0, 3), ["--agent-file", "dreamer.md", "-p"]);
     assert.ok(!args?.includes("--mutated"));
     assert.equal(options?.timeout, 45_000);
+  });
+
+  it("preserves explicit claude command overrides verbatim without injecting flags", async (t) => {
+    const command = ["claude", "--model", "sonnet"];
+    const dreamer = createDreamer("claude", { command });
+    assert.ok(dreamer instanceof CLIDreamer);
+    assert.deepEqual(dreamer.command, ["claude", "--model", "sonnet"]);
+
+    const runMock = t.mock.method(childProcess, "spawnSync", () =>
+      completedProcess('{"corrections": []}'),
+    );
+    await dreamer.completeJson("audit", {});
+    const [file, args] = runMock.mock.calls[0].arguments;
+    assert.equal(file, "claude");
+    assert.equal(args?.length, 4);
+    assert.deepEqual(args?.slice(0, 3), ["--model", "sonnet", "-p"]);
+    assert.ok(!args?.includes("--permission-mode"));
+    assert.ok(!args?.includes("--disallowedTools"));
+  });
+
+  it("copies read-only provider presets defensively", () => {
+    const first = createDreamer("kimi") as CLIDreamer;
+    first.command.push("--mutated");
+    const second = createDreamer("kimi") as CLIDreamer;
+    assert.deepEqual(second.command, [...DEFAULT_PROVIDER_COMMANDS.kimi]);
+  });
+
+  it("validates maxArgBytes and stdinMode options", () => {
+    const defaults = new CLIDreamer();
+    assert.equal(defaults.maxArgBytes, 65536);
+    assert.equal(defaults.stdinMode, false);
+    const configured = new CLIDreamer({ maxArgBytes: 1, stdinMode: true });
+    assert.equal(configured.maxArgBytes, 1);
+    assert.equal(configured.stdinMode, true);
+
+    for (const badMaxArgBytes of [
+      0,
+      -1,
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.MAX_SAFE_INTEGER + 1,
+      "65536",
+      true,
+    ]) {
+      assert.throws(
+        () => new CLIDreamer({ maxArgBytes: badMaxArgBytes as number }),
+        /maxArgBytes/,
+      );
+    }
+    for (const badStdinMode of ["true", 1, 0, {}, []]) {
+      assert.throws(
+        () => new CLIDreamer({ stdinMode: badStdinMode as boolean }),
+        /stdinMode/,
+      );
+    }
+  });
+
+  it("passes prompts within maxArgBytes via argv, measuring UTF-8 bytes", async (t) => {
+    const payload = { notes: [{ id: "n1", body: "月".repeat(100) }] };
+    const prompt = buildStagePrompt("audit", payload);
+    const byteLength = Buffer.byteLength(prompt, "utf8");
+    assert.ok(prompt.length < byteLength);
+
+    const before = listPromptTempDirs();
+    const exact = new CLIDreamer({ maxArgBytes: byteLength });
+    const runMock = t.mock.method(childProcess, "spawnSync", () =>
+      completedProcess('{"corrections": []}'),
+    );
+    await exact.completeJson("audit", payload);
+    assert.deepEqual(runMock.mock.calls[0].arguments[1], ["-p", prompt]);
+    assert.deepEqual(runMock.mock.calls[0].arguments[2]?.stdio, ["ignore", "pipe", "pipe"]);
+
+    t.mock.restoreAll();
+    const multibytePayload = { notes: [{ id: "n1", body: "月".repeat(1000) }] };
+    const multibytePrompt = buildStagePrompt("audit", multibytePayload);
+    const multibyteBytes = Buffer.byteLength(multibytePrompt, "utf8");
+    assert.ok(multibytePrompt.length < multibyteBytes - 100);
+    const utf8Limited = new CLIDreamer({ maxArgBytes: multibyteBytes - 100 });
+    const utf8Mock = t.mock.method(
+      childProcess,
+      "spawnSync",
+      (_file: string, args: readonly string[]) => {
+        const instruction = args[args.length - 1];
+        assert.ok(!instruction.includes("月"));
+        const promptPath = extractTempPromptPath(instruction);
+        assert.equal(readFileSync(promptPath, "utf8"), multibytePrompt);
+        return completedProcess('{"corrections": []}');
+      },
+    );
+    await utf8Limited.completeJson("audit", multibytePayload);
+    assert.equal(utf8Mock.mock.callCount(), 1);
+    assert.deepEqual(listPromptTempDirs(), before);
+  });
+
+  it("spills prompts exceeding default maxArgBytes to a temp file and cleans it up on success", async (t) => {
+    const dreamer = new CLIDreamer();
+    const payload = { notes: [{ id: "n1", body: `start-${"月".repeat(25_000)}-end` }] };
+    const expectedPrompt = buildStagePrompt("audit", payload);
+    assert.ok(Buffer.byteLength(expectedPrompt, "utf8") > dreamer.maxArgBytes);
+    const before = listPromptTempDirs();
+
+    let observedDir = "";
+    let observedPath = "";
+    const runMock = t.mock.method(
+      childProcess,
+      "spawnSync",
+      (
+        file: string,
+        args: readonly string[],
+        options?: childProcess.SpawnSyncOptions,
+      ) => {
+        assert.equal(file, "kimi");
+        assert.ok(Array.isArray(args));
+        assert.equal(args.length, 2);
+        assert.equal(args[0], "-p");
+        const instruction = args[1];
+        assert.ok(Buffer.byteLength(instruction, "utf8") < 1024);
+        assert.ok(!instruction.includes("月".repeat(100)));
+        assert.match(instruction, /audit/);
+        assert.match(instruction, /ONLY a single valid JSON object/);
+
+        observedPath = extractTempPromptPath(instruction);
+        observedDir = path.dirname(observedPath);
+        assert.equal(existsSync(observedPath), true);
+        assert.equal(readFileSync(observedPath, "utf8"), expectedPrompt);
+        assert.deepEqual(options?.stdio, ["ignore", "pipe", "pipe"]);
+        assert.equal(options?.shell, false);
+        assert.equal(options?.input, undefined);
+        return completedProcess('```json\n{"corrections": []}\n```');
+      },
+    );
+
+    assert.deepEqual(await dreamer.completeJson("audit", payload), { corrections: [] });
+    assert.equal(runMock.mock.callCount(), 1);
+    assert.equal(existsSync(observedPath), false);
+    assert.equal(existsSync(observedDir), false);
+    assert.deepEqual(listPromptTempDirs(), before);
+  });
+
+  it("cleans up oversized temp prompt files on non-zero exit, timeout, spawn errors, and invalid JSON", async (t) => {
+    const payload = { notes: [{ id: "n1", body: "x".repeat(2048) }] };
+    const expectedPrompt = buildStagePrompt("audit", payload);
+    const timeoutErr = Object.assign(new Error("spawnSync kimi ETIMEDOUT"), { code: "ETIMEDOUT" });
+    const enoentErr = Object.assign(new Error("spawnSync kimi ENOENT"), { code: "ENOENT" });
+    const cases: Array<[string, () => childProcess.SpawnSyncReturns<string>, RegExp]> = [
+      ["non-zero exit", () => completedProcess("", "agent exploded", 7), /code 7.*agent exploded/],
+      ["returned timeout", () => failedProcess(timeoutErr), /timed out after 5s/],
+      [
+        "thrown ENOENT",
+        () => {
+          throw enoentErr;
+        },
+        /CLI executable not found/,
+      ],
+      ["invalid JSON", () => completedProcess("not json"), /invalid JSON/],
+    ];
+
+    for (const [label, respond, expectedError] of cases) {
+      const before = listPromptTempDirs();
+      const dreamer = new CLIDreamer({ maxArgBytes: 256, timeout: 5 });
+      let observedDir = "";
+      let observedPath = "";
+      t.mock.method(childProcess, "spawnSync", (_file: string, args: readonly string[]) => {
+        const promptPath = extractTempPromptPath(args[args.length - 1]);
+        observedPath = promptPath;
+        observedDir = path.dirname(promptPath);
+        assert.equal(existsSync(promptPath), true, label);
+        assert.equal(readFileSync(promptPath, "utf8"), expectedPrompt, label);
+        return respond();
+      });
+
+      await assert.rejects(dreamer.completeJson("audit", payload), (err: unknown) => {
+        assert.ok(err instanceof DreamerError, label);
+        assert.match(err.message, expectedError, label);
+        return true;
+      });
+      assert.equal(existsSync(observedPath), false, `${label}: prompt file removed`);
+      assert.equal(existsSync(observedDir), false, `${label}: temp dir removed`);
+      assert.deepEqual(listPromptTempDirs(), before, `${label}: no leaked temp dirs`);
+      t.mock.restoreAll();
+    }
+  });
+
+  it("pipes prompts via stdin when stdinMode is true, even when oversized", async (t) => {
+    for (const body of ["short prompt", "月".repeat(30_000)]) {
+      const dreamer = new CLIDreamer({
+        command: ["claude", "--permission-mode", "plan"],
+        stdinMode: true,
+        maxArgBytes: 128,
+      });
+      const payload = { notes: [{ id: "n1", body }] };
+      const expectedPrompt = buildStagePrompt("curate", payload);
+      const before = listPromptTempDirs();
+      const runMock = t.mock.method(
+        childProcess,
+        "spawnSync",
+        (
+          file: string,
+          args: readonly string[],
+          options?: childProcess.SpawnSyncOptions,
+        ) => {
+          assert.equal(file, "claude");
+          assert.deepEqual(args, ["--permission-mode", "plan", "-p", "-"]);
+          assert.ok(options);
+          assert.equal(options.input, expectedPrompt);
+          assert.deepEqual(options.stdio, ["pipe", "pipe", "pipe"]);
+          assert.equal(options.shell, false);
+          assert.equal(options.timeout, 300_000);
+          return completedProcess('{"memory_md": "# Memory Index\\n", "promoted": [], "demoted": []}');
+        },
+      );
+
+      assert.deepEqual(await dreamer.completeJson("curate", payload), {
+        memory_md: "# Memory Index\n",
+        promoted: [],
+        demoted: [],
+      });
+      assert.equal(runMock.mock.callCount(), 1);
+      assert.deepEqual(listPromptTempDirs(), before);
+      t.mock.restoreAll();
+    }
+  });
+
+  it("forwards maxArgBytes and stdinMode through createDreamer without losing read-only presets", async (t) => {
+    const dreamer = createDreamer("kimi", { maxArgBytes: 128, stdinMode: true });
+    assert.ok(dreamer instanceof CLIDreamer);
+    assert.deepEqual(dreamer.command, [...DEFAULT_PROVIDER_COMMANDS.kimi]);
+    assert.equal(dreamer.maxArgBytes, 128);
+    assert.equal(dreamer.stdinMode, true);
+
+    const runMock = t.mock.method(childProcess, "spawnSync", () =>
+      completedProcess('{"corrections": []}'),
+    );
+    await dreamer.completeJson("audit", {});
+    const [file, args, options] = runMock.mock.calls[0].arguments;
+    assert.equal(file, "kimi");
+    assert.deepEqual(args?.slice(0, 3), ["--agent", "explore", "-p"]);
+    assert.equal(args?.[3], "-");
+    assert.equal(typeof options?.input, "string");
   });
 
   it("raises DreamerError with stderr (or stdout fallback) on non-zero exit", async (t) => {

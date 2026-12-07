@@ -1,10 +1,14 @@
 import childProcess from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 import { pyStrip } from "../frontmatter.js";
 import {
   DreamerError,
   type Dreamer,
   buildStagePrompt,
+  describeValue,
   errorMessage,
   extractJson,
   isPlainObject,
@@ -19,7 +23,13 @@ import { ScriptedDreamer, type ScriptedDreamerOptions, type StageHandlerMap } fr
 
 export const DEFAULT_COMMAND = "kimi";
 export const DEFAULT_CLI_TIMEOUT_SECONDS = 300;
+const DEFAULT_MAX_ARG_BYTES = 65536;
 const DEFAULT_MAX_BUFFER = 16 * 1024 * 1024;
+
+const PROVIDER_DEFAULT_COMMANDS: Record<"kimi" | "claude", readonly string[]> = {
+  kimi: ["kimi", "--agent", "explore"],
+  claude: ["claude", "--permission-mode", "plan", "--disallowedTools", "Edit,Write,NotebookEdit"],
+};
 
 export interface CLIDreamerOptions {
   command?: readonly string[] | null;
@@ -27,6 +37,10 @@ export interface CLIDreamerOptions {
   timeout?: number;
   /** Timeout in milliseconds; takes precedence over `timeout` when provided. */
   timeoutMs?: number;
+  /** Maximum UTF-8 prompt byte length passed via `-p` before spilling to a temp file (default 65536). */
+  maxArgBytes?: number;
+  /** Pass the prompt via stdin (`-p -`) instead of argv (default false). */
+  stdinMode?: boolean;
 }
 
 export type DreamerProvider = "scripted" | "openai" | "kimi" | "claude";
@@ -47,14 +61,27 @@ function toUtf8(value: unknown): string {
   return "";
 }
 
+function buildTempFilePrompt(stage: string, promptPath: string): string {
+  return (
+    `Dreaming stage: ${stage}. ` +
+    `Read the full stage prompt and JSON payload from ${JSON.stringify(promptPath)}. ` +
+    "Follow its instructions and return ONLY a single valid JSON object for this stage " +
+    "(raw JSON or a ```json fenced block; no commentary)."
+  );
+}
+
 export class CLIDreamer implements Dreamer {
   readonly command: string[];
   readonly timeout: number;
+  readonly maxArgBytes: number;
+  readonly stdinMode: boolean;
 
   constructor(commandOrOptions?: readonly string[] | CLIDreamerOptions | null) {
     let command: unknown;
     let timeout: unknown;
     let timeoutMs: unknown;
+    let maxArgBytes: unknown;
+    let stdinMode: unknown;
     if (commandOrOptions == null) {
       command = undefined;
     } else if (Array.isArray(commandOrOptions)) {
@@ -63,6 +90,8 @@ export class CLIDreamer implements Dreamer {
       command = commandOrOptions.command;
       timeout = commandOrOptions.timeout;
       timeoutMs = commandOrOptions.timeoutMs;
+      maxArgBytes = commandOrOptions.maxArgBytes;
+      stdinMode = commandOrOptions.stdinMode;
     } else {
       throw new Error(
         `command must be a non-empty list of argument strings or an options dict, got ${typeName(commandOrOptions)}`,
@@ -83,6 +112,28 @@ export class CLIDreamer implements Dreamer {
     }
     this.command = [...(resolved as string[])];
     this.timeout = resolveTimeoutSeconds(timeout, timeoutMs, DEFAULT_CLI_TIMEOUT_SECONDS);
+
+    if (maxArgBytes === undefined || maxArgBytes === null) {
+      this.maxArgBytes = DEFAULT_MAX_ARG_BYTES;
+    } else if (
+      typeof maxArgBytes !== "number" ||
+      !Number.isSafeInteger(maxArgBytes) ||
+      maxArgBytes <= 0
+    ) {
+      throw new Error(
+        `maxArgBytes must be a positive safe integer, got ${describeValue(maxArgBytes)}`,
+      );
+    } else {
+      this.maxArgBytes = maxArgBytes;
+    }
+
+    if (stdinMode === undefined || stdinMode === null) {
+      this.stdinMode = false;
+    } else if (typeof stdinMode !== "boolean") {
+      throw new Error(`stdinMode must be a boolean, got ${describeValue(stdinMode)}`);
+    } else {
+      this.stdinMode = stdinMode;
+    }
   }
 
   private wrapSpawnError(err: unknown): DreamerError {
@@ -116,48 +167,71 @@ export class CLIDreamer implements Dreamer {
     requireStageAndPayload(stage, payload);
     const prompt = buildStagePrompt(stage, payload);
     const [executable, ...baseArgs] = this.command;
-    const args = [...baseArgs, "-p", prompt];
 
-    let completed: childProcess.SpawnSyncReturns<string>;
+    let tempDir: string | undefined;
     try {
-      completed = childProcess.spawnSync(executable, args, {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-        timeout: timeoutToMs(this.timeout),
-        shell: false,
-        maxBuffer: DEFAULT_MAX_BUFFER,
-      });
-    } catch (err) {
-      throw this.wrapSpawnError(err);
-    }
+      let args: string[];
+      let input: string | undefined;
+      let stdio: Array<"ignore" | "pipe"> = ["ignore", "pipe", "pipe"];
+      if (this.stdinMode) {
+        args = [...baseArgs, "-p", "-"];
+        input = prompt;
+        stdio = ["pipe", "pipe", "pipe"];
+      } else if (Buffer.byteLength(prompt, "utf8") > this.maxArgBytes) {
+        tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "mem-dream-prompt-"));
+        const promptPath = path.join(tempDir, "prompt.md");
+        fs.writeFileSync(promptPath, prompt, "utf8");
+        args = [...baseArgs, "-p", buildTempFilePrompt(stage, promptPath)];
+      } else {
+        args = [...baseArgs, "-p", prompt];
+      }
 
-    if (completed.error) {
-      throw this.wrapSpawnError(completed.error);
-    }
+      let completed: childProcess.SpawnSyncReturns<string>;
+      try {
+        completed = childProcess.spawnSync(executable, args, {
+          encoding: "utf8",
+          stdio,
+          ...(input !== undefined ? { input } : {}),
+          timeout: timeoutToMs(this.timeout),
+          shell: false,
+          maxBuffer: DEFAULT_MAX_BUFFER,
+        });
+      } catch (err) {
+        throw this.wrapSpawnError(err);
+      }
 
-    const stdout = toUtf8(completed.stdout);
-    const stderr = toUtf8(completed.stderr);
-    if (completed.status !== 0) {
-      const detail = pyStrip(stderr || stdout);
-      const codeLabel =
-        completed.status === null
-          ? `null${completed.signal ? ` (signal ${completed.signal})` : ""}`
-          : String(completed.status);
-      throw new DreamerError(
-        `CLI ${JSON.stringify(executable)} exited with code ${codeLabel}: ${Array.from(detail).slice(0, 500).join("")}`,
-      );
-    }
+      if (completed.error) {
+        throw this.wrapSpawnError(completed.error);
+      }
 
-    try {
-      return extractJson(stdout);
-    } catch (err) {
-      if (err instanceof DreamerError) {
+      const stdout = toUtf8(completed.stdout);
+      const stderr = toUtf8(completed.stderr);
+      if (completed.status !== 0) {
+        const detail = pyStrip(stderr || stdout);
+        const codeLabel =
+          completed.status === null
+            ? `null${completed.signal ? ` (signal ${completed.signal})` : ""}`
+            : String(completed.status);
         throw new DreamerError(
-          `CLI ${JSON.stringify(executable)} returned invalid JSON: ${err.message}`,
-          { cause: err },
+          `CLI ${JSON.stringify(executable)} exited with code ${codeLabel}: ${Array.from(detail).slice(0, 500).join("")}`,
         );
       }
-      throw err;
+
+      try {
+        return extractJson(stdout);
+      } catch (err) {
+        if (err instanceof DreamerError) {
+          throw new DreamerError(
+            `CLI ${JSON.stringify(executable)} returned invalid JSON: ${err.message}`,
+            { cause: err },
+          );
+        }
+        throw err;
+      }
+    } finally {
+      if (tempDir !== undefined) {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
     }
   }
 }
@@ -181,7 +255,8 @@ export function createDreamer(
     return new OpenAICompatibleDreamer(opts);
   }
   if (name === "kimi" || name === "claude") {
-    const command = (opts.command as CLIDreamerOptions["command"]) ?? [name];
+    const command =
+      (opts.command as CLIDreamerOptions["command"]) ?? PROVIDER_DEFAULT_COMMANDS[name];
     return new CLIDreamer({ ...opts, command });
   }
   throw new Error(
