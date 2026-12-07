@@ -1,7 +1,7 @@
 ---
 name: ralph-reviewer
 description: Read-only code reviewer for Ralph dual-role headless runs
-whenToUse: Independent Ralph story review (kimi -p --agent-file scripts/ralph/reviewer-agent.md)
+whenToUse: Independent Ralph story review (kimi --agent-file scripts/ralph/reviewer-agent.md -p ...)
 tools:
   - Read
   - ReadMediaFile

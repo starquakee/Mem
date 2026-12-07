@@ -1,0 +1,171 @@
+# Ralph Progress: Mem TypeScript Rewrite (agent-mem)
+
+Started: 2026-12-03
+Source PRD: tasks/prd-typescript-rewrite.md
+
+## Codebase Patterns
+
+- TypeScript ESM (`"type": "module"`, `NodeNext`): relative imports MUST include `.js` extensions (e.g. `./store.js`).
+- Zero runtime dependencies: use `node:*` built-ins + global `fetch`/`Buffer`/`AbortSignal` ONLY; `typescript` and `@types/node` are dev-only.
+- Tests use `node:test` + `node:assert/strict`, compiled via `tsc -p tsconfig.test.json` into `.test-build/` and run with `node --test`.
+- `.mem/` v1 format must stay byte-compatible with `python/` (canonical JSON sorted keys, strict `\n` splitting, frontmatter rules, `estimateTokens` by code point).
+- Use `withFileLock` (`openSync(..., "wx")` + PID liveness + stale timeout) instead of POSIX `flock`.
+
+## 2026-12-03 20:50 CST - US-101
+- Implemented: Migrated Python package to `python/` (896 Python tests still pass), root ESM `package.json` (`agent-mem@0.2.0`, zero runtime deps, `typescript@^7.0.2` + `@types/node`), strict `NodeNext` tsconfigs, `src/config.ts`, `src/models.ts` (snake_case wire models, microsecond `nowIso`, code-point `estimateTokens` & `canonicalJson`, SHA-256 helpers), and 49 TS tests including live Python hash parity.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-101` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/models.test.js` -> PASS (49 passed)
+- **Learnings for future iterations:**
+  - Pass globs (not bare directories) to `node --test` on Node 22–25; TS 7 requires `"types": ["node"]` in `tsconfig.json`.
+  - Use `uv run --project python ...` or `.venv/bin/python3` with `PYTHONPATH=python/src` (macOS `/usr/bin/python3` is 3.9).
+  - `canonicalJson` rejects floats/unsafe ints/non-plain objects; snake_case wire interfaces avoid mapping layers.
+---
+
+## 2026-12-03 21:05 CST - US-102
+- Implemented: `MemStore` (`.mem/` v1 layout, schema guard, config IO), `atomicWriteText` (sibling temp + fsync + rename + mode preservation), exact staged snapshot create/restore, and `withFileLock` / `withFileLockAsync` (`wx` lockfile, PID + zombie detection via `/proc/self/stat` or `ps`, mtime heartbeat-aware stale reclaim, inode+content identity guard) with 36 focused tests.
+- Review: APPROVED at R2 (R1 fixed inode-recycle release guard, sync zombie-child reclaim, and mtime heartbeat staleness).
+- Validation:
+  - `scripts/ralph/validate.sh US-102` -> PASS (85 unit tests)
+  - `npm run build:test && node --test .test-build/test/unit/store.test.js` -> PASS (36 passed)
+- **Learnings for future iterations:**
+  - `new MemStore(root)` auto-calls `init()`; `writeConfig` uses sorted 2-space JSON + `\n` identical to Python.
+  - Prefer `withFileLockAsync` in async code (`runDream` in US-112); pass a larger `staleMs` or touch `mtimeMs` for long LLM dreams.
+  - Always pair inode checks with content comparison when releasing lockfiles.
+---
+
+## 2026-12-03 21:15 CST - US-103
+- Implemented: `TranscriptStore` (`append`, `appendAsync`, `listSessions`, `readSession`, `getEvent`, `verifyChain`, `stats`), `TranscriptError` / `EventNotFoundError`, fatal UTF-8 `TextDecoder` (`ignoreBOM: true`), strict `\n` splitting, session lockfiles in `transcripts/.locks/`, and 34 focused tests including live bidirectional Python `verify_chain` parity.
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-103` -> PASS (119 unit tests)
+  - `npm run build:test && node --test .test-build/test/unit/transcripts.test.js` -> PASS (34 passed)
+- **Learnings for future iterations:**
+  - Never mix sync `withFileLock` and `withFileLockAsync` on one lockfile in the same process; use `withFileLock(..., { timeoutMs: 0 })` + async backoff for non-blocking async critical sections (relevant to US-112).
+  - Use `new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })` instead of `fs.readFileSync(..., "utf8")` to match Python strict UTF-8 decoding.
+  - `getEvent` throws `TranscriptError` for malformed refs and `EventNotFoundError` (subclass) for missing events.
+---
+
+## 2026-12-03 21:30 CST - US-104
+- Implemented: `src/frontmatter.ts` (strict parser/serializer + exported `pyStrip` + safe-integer guards) and `src/notes.ts` (`NoteStore`, `NoteError`/`NoteNotFoundError`/`NoteExistsError`, CRLF preservation, strict UTF-8 decode) with 93 focused tests and 1,200-case differential fuzz vs Python.
+- Review: APPROVED at R2 (R1 aligned `pyStrip` in `notes.ts` and `models.ts` `requireStr` for `\u0085`/`\u001c`/`\ufeff` parity, and rejected unsafe ints).
+- Validation:
+  - `scripts/ralph/validate.sh US-104` -> PASS (213 unit tests)
+  - `npm run build:test && node --test .test-build/test/unit/notes.test.js` -> PASS (93 passed)
+- **Learnings for future iterations:**
+  - Always use `pyStrip` from `src/frontmatter.ts` (NOT JS `.trim()`) when porting Python `str.strip()` validation.
+  - `frontmatter.ts` is a dependency-free leaf module reused by `wiki.ts` (US-106).
+  - NoteStore method options are camelCase (`sessionId`, `sourceEvents`, `incrementUse`); wire objects remain snake_case.
+---
+
+## 2026-12-03 21:42 CST - US-105
+- Implemented: `ContextManager` (`measure`, `validate`, `load`, `write`, `brokenLinks`), `BudgetExceededError`, `countLines`, `WIKI_LINK_RE` / `extractLinks` (using `pyStrip`), lone-surrogate rejection, and 79 focused tests (292 unit total).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-105` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/context.test.js` -> PASS (79 passed)
+- **Learnings for future iterations:**
+  - `BudgetUsage` uses snake_case wire fields (`estimated_tokens`, `within_budget`, etc.).
+  - `WIKI_LINK_RE` is a shared `/g` regex — use `matchAll`/`replace` (not `.test()`/`.exec()` without resetting `lastIndex`).
+---
+
+## 2026-12-03 21:55 CST - US-106
+- Implemented: `WikiStore` (CRUD, auto `wiki/index.md`, `graph`, `danglingLinks`, budget-prechecked `repairLinks`, `bloatCheck` with snake_case wire keys), `rewriteWikiLinks` / `WikiStore.rewriteBody` (for US-111 prevalidation), and 103 focused tests (395 unit total).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-106` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/wiki.test.js` -> PASS (103 passed)
+- **Learnings for future iterations:**
+  - `bloatCheck()` returns `{wiki_chars, source_chars, ratio, borges_warning}` and counts chars via `Array.from(text).length`.
+  - `repairLinks` accepts `Record` or `Map` and uses `Map` lookups to avoid `Object.prototype` key collisions.
+---
+
+## 2026-12-03 22:08 CST - US-107
+- Implemented: `SearchEngine` (`query`, `tokenize`, BM25 `k1=1.5`/`b=0.75` Lucene IDF, 1-hop Wiki `0.5x` expansion, code-point tie-break & match-windowed token-budgeted snippets) with 41 focused tests (436 unit total).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-107` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/search.test.js` -> PASS (41 passed)
+- **Learnings for future iterations:**
+  - Do NOT add the `u` flag to `/[a-z0-9_]/i` when porting Python `re.ASCII` case-insensitivity (JS `iu` folds `ſ`/`K`).
+  - `SearchEngine.query(text, { limit, includeTranscripts, expandWiki, maxTokens })` returns snake_case `SearchResult[]`.
+---
+
+## 2026-12-03 22:20 CST - US-108
+- Implemented: `MINIMAL_PROMPT` / `GUIDED_PROMPT` / `getPromptProfile` and `SessionCapture` (`sessionStart` -> `{memory_md, prompt, budget, warnings}`, `recordEvent`, `recordNote`, pre-resolving `recordFeedback` with positional + options overloads) with 59 focused tests (495 unit total).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-108` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/capture.test.js` -> PASS (59 passed)
+- **Learnings for future iterations:**
+  - `sessionStart()` returns snake_case `memory_md`; `recordNote`/`recordFeedback` accept both positional args and camelCase option objects.
+---
+
+## 2026-12-03 22:35 CST - US-109
+- Implemented: `src/llm/` (`Dreamer`, `DreamerError`, `extractJson`, `buildStagePrompt`, extensible `ScriptedDreamer` with sync/async `registerDefaultHandler`, `fetch` `OpenAICompatibleDreamer` with API-key redaction, `spawnSync` `CLIDreamer`, `createDreamer`) with 103 focused tests (598 unit total).
+- Review: APPROVED at R2 (R1 fixed JSON.parse error key redaction, `command: undefined` provider override, and ENOENT-vs-timeout classification).
+- Validation:
+  - `scripts/ralph/validate.sh US-109` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/llm.test.js` -> PASS (103 passed)
+- **Learnings for future iterations:**
+  - `Dreamer.completeJson(stage, payload)` is async; `ScriptedDreamer.registerDefaultHandler(stage, fn)` accepts sync or async handlers.
+  - Mock `childProcess.spawnSync` via the default `node:child_process` import (named ESM imports ignore `t.mock.method`).
+  - `timeout` is in seconds on Dreamer constructors (Python parity); `timeoutMs` is also accepted.
+---
+
+## 2026-12-03 22:48 CST - US-110
+- Implemented: `auditNotes`, `AuditResult` (`toDict()`), `AuditValidationError` (all-or-nothing batch validation), and deterministic `ScriptedDreamer` audit rules (`metadata.correction` + `Correction: <old> -> <new>`, literal `$` replacement) with 61 focused tests (659 unit total).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-110` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/dream-audit.test.js` -> PASS (61 passed)
+- **Learnings for future iterations:**
+  - Check subclass `instanceof` (`EventNotFoundError` / `NoteNotFoundError`) before base-class errors when mapping Python `KeyError` vs `ValueError`.
+  - Use function replacers or `split/join` instead of string replacements in JS so `$&`/`$1` in LLM text stay literal.
+---
+
+## 2026-12-03 23:05 CST - US-111
+- Implemented: `consolidateWiki` (`ConsolidateResult`, `ConsolidateValidationError`, `prevalidateMemoryRepairs`, deterministic tag-grouped consolidation) and `curateContext` (`CurateResult`, UTC-safe `scoreCandidate`, descending Wiki pointer ranking over all notes, proposed-page link validation, deterministic budgeted promotion/demotion) with 63 focused tests (722 unit total).
+- Review: APPROVED at R1; orchestrator fixed one test temp-dir cleanup stub.
+- Validation:
+  - `scripts/ralph/validate.sh US-111` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/dream-consolidate.test.js .test-build/test/unit/dream-curate.test.js` -> PASS (63 passed)
+- **Learnings for future iterations:**
+  - `consolidateWiki` archives consolidated active notes to `stale` once represented in Wiki pages; `curateContext` emits `## Rules` for active verified notes and `## Wiki` pointers.
+---
+
+## 2026-12-03 23:25 CST - US-112
+- Implemented: `runDream` (`.dream.lock` via `withFileLockAsync` with `staleMs=600_000`, snapshot, isolated staging, atomic swap, report), `rollbackDream`, `listDreamRuns`, `DreamLockError`, and `runMtMoonDemo` / `runContinualLearningDemo` / `runDemo` with 22 unit + 4 E2E tests (744 unit total).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-112` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/dream.test.js .test-build/test/e2e/demo.test.js` -> PASS (26 passed)
+- **Learnings for future iterations:**
+  - `runDemo(root, scenario)` returns a JSON-serializable dict and does NOT print to stdout (CLI in US-113 renders human text or `--json`).
+  - `runDream`/`rollbackDream` fail fast (`timeoutMs: 0`) by default with `DreamLockError` (subclass of `LockError`).
+---
+
+## 2026-12-03 23:45 CST - US-113
+- Implemented: `src/cli.ts` (`#!/usr/bin/env node`, all subcommands, `--root`/`--json`, symlink `.bin` entry guard, lazy `./mcp.js` dispatch calling `runMcpServer(store)`) and `src/web.ts` (`node:http` read-only server, Python-identical JSON shapes & SHA-256 CSP, `INDEX_HTML_PATH` probing for `dist/` & `.test-build/src/`, clean SIGINT/SIGTERM) with 8 unit + 8 E2E tests (752 unit / 764 total).
+- Review: APPROVED at R1; orchestrator applied non-blocking polish (`serve --json` rejection, `runMcpServer(store)` signature, pre-header JSON serialization).
+- Validation:
+  - `scripts/ralph/validate.sh US-113` -> PASS
+  - `npm run build:test && node --test .test-build/test/unit/web.test.js .test-build/test/e2e/cli.test.js` -> PASS (16 passed)
+- **Learnings for future iterations:**
+  - `cli.ts` `mcp` dynamically imports `./mcp.js` and calls `runMcpServer(store)` — implement that exact export in US-114 with zero stdout side effects outside JSON-RPC.
+---
+
+## 2026-12-04 00:05 CST - US-114
+- Implemented: `src/mcp.ts` (stdio newline-delimited JSON-RPC 2.0 MCP server, 8 tools, sequential queue, streaming UTF-8 decode, protocol version negotiation with fallback, clean EOF), `src/index.ts` (183 public exports), MCP & bidirectional Python↔TS E2E tests, and concise bilingual READMEs (npm/npx + MCP configs).
+- Review: APPROVED at R1; orchestrator added `main`/`types`/`exports`/`prepack` to `package.json`, unknown-protocol fallback, and README `--json` clarification.
+- Validation:
+  - `scripts/ralph/validate.sh US-114` -> PASS
+  - `npm test` -> PASS (771 tests across 91 suites)
+---
+
+## 2026-12-04 00:15 CST - Final validation passed
+- `scripts/ralph/final-validation.sh` exited 0 (typecheck, 771 tests across 91 suites including MCP stdio & bidirectional Python↔TS compatibility, production build, CLI demo, status JSON, MCP smoke).
+- Real consumer test: `npm pack` -> installed tarball in a fresh Node project -> `import ... from "agent-mem"`, `node_modules/.bin/mem`, and packaged `web/index.html` (HTTP 200) all verified.
+- Desktop-browser check: TS `node dist/cli.js serve` served the existing Python-created root `.mem/` store (699 events, 327 notes, 31 wiki pages, 34/200 lines) cleanly.
+---

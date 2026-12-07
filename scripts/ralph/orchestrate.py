@@ -4,7 +4,7 @@
 The orchestration state machine lives in code, not in an LLM context:
   select story -> record BASE_SHA -> coder turn -> deterministic validation
   -> independent reviewer turn -> bounded fixer rounds (R1..Rn)
-  -> squash to one clean commit + flip prd.json + append progress.txt
+  -> squash to one clean commit + flip prd.json + append progress.txt + push
   -> quarantine blocked stories without polluting the integration branch
   -> final-validation.sh aggregate gate (with bounded repair turns)
 
@@ -78,6 +78,7 @@ class Orchestrator:
         self.validation_timeout = args.validation_timeout
         self.allow_dirty = args.allow_dirty
         self.allow_partial = args.allow_partial
+        self.push_on_commit = not args.no_push
         self.on_block = args.on_block
         self.prd = None
 
@@ -106,10 +107,28 @@ class Orchestrator:
             raise RuntimeError("git {} failed ({}):\n{}".format(" ".join(args), code, tail(out, 30)))
         return out.strip()
 
-    def git_commit(self, message):
+    def git_push(self):
+        branch = self.git("rev-parse", "--abbrev-ref", "HEAD")
+        if branch == "HEAD":
+            raise RuntimeError("git push failed: HEAD is detached")
+        has_upstream, _ = self.run(["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
+        if has_upstream == 0:
+            self.git("push")
+            return
+        remotes_out = self.git("remote", check=False)
+        remotes = [r.strip() for r in remotes_out.splitlines() if r.strip()]
+        if not remotes:
+            raise RuntimeError("git push failed: no git remote configured (pass --no-push for local-only repos)")
+        remote = "origin" if "origin" in remotes else remotes[0]
+        self.git("push", "-u", remote, branch)
+
+    def git_commit(self, message, push=None):
         name = self.git("config", "user.name", check=False) or "ralph"
         email = self.git("config", "user.email", check=False) or "ralph@localhost"
         self.git("-c", "user.name=" + name, "-c", "user.email=" + email, "commit", "-m", message)
+        should_push = self.push_on_commit if push is None else push
+        if should_push:
+            self.git_push()
 
     def ensure_exclude(self, entry):
         common_dir = Path(self.git("rev-parse", "--git-common-dir"))
@@ -597,10 +616,14 @@ class Orchestrator:
 
     def commit_message(self, story):
         title = story.get("title", story["id"]).strip()
+        title = re.sub(r"\s*\(\s*US-\d+\s*\)\s*", " ", title, flags=re.IGNORECASE).strip()
+        title = re.sub(r"^\s*US-\d+\s*[-:]\s*", "", title, flags=re.IGNORECASE).strip()
+        if not title:
+            title = "implement story"
         kind = story.get("commitType")
         if not kind:
             kind = "fix" if re.match(r"^(fix|修复|hotfix)\b", title, re.IGNORECASE) else "feat"
-        fmt = story.get("commitFormat") or self.prd.get("commitFormat") or "{type}: {title} ({id})"
+        fmt = story.get("commitFormat") or self.prd.get("commitFormat") or "{type}: {title}"
         scope = story.get("scope", "")
         msg = fmt.format(type=kind, title=title, id=story["id"], scope=scope)
         msg = re.sub(r"Co-authored-by:.*", "", msg, flags=re.IGNORECASE)
@@ -617,7 +640,7 @@ class Orchestrator:
         code, _ = self.run(["git", "diff", "--cached", "--quiet"])
         saved = code != 0
         if saved:
-            self.git_commit("wip({}): blocked after review (see progress.txt)".format(story["id"]))
+            self.git_commit("wip: blocked after review (see progress.txt)", push=False)
         self.git("checkout", branch)
         self.git("reset", "--hard", base_sha)
         if not saved:
@@ -641,7 +664,7 @@ class Orchestrator:
             "```",
         ]
         self.append_progress("\n".join(entry))
-        self.commit_state_files("chore(ralph): record {} blocker".format(story["id"]))
+        self.commit_state_files("chore(ralph): record blocked story")
 
     def run_story(self, branch, story):
         base_sha = self.git("rev-parse", "HEAD")
@@ -913,6 +936,7 @@ def parse_args(argv):
     p.add_argument("--validation-timeout", type=int, default=600, help="Per-validation-command timeout in seconds")
     p.add_argument("--allow-dirty", action="store_true", help="Allow starting with a dirty worktree (risky)")
     p.add_argument("--allow-partial", action="store_true", help="Exit 0 after landing at least one story even if other stories remain unfinished")
+    p.add_argument("--no-push", action="store_true", help="Skip git push after commits (for local-only repos without a remote)")
     p.add_argument("--on-block", choices=["quarantine", "stop"], default="quarantine")
     return p.parse_args(argv)
 

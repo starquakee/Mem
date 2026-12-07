@@ -11,7 +11,7 @@
 #        Configure scripts/ralph/llm.sh once (<role> <prompt-file>), then run:
 #          scripts/ralph/ralph.sh 20
 #        A Python state machine drives Coder -> validate.sh -> Reviewer -> R1..Rn
-#        fixer -> squash -> prd.json with ZERO LLM context accumulation.
+#        fixer -> squash -> prd.json -> push with ZERO LLM context accumulation.
 #
 #   3. Legacy Single-Turn Headless Mode (fallback):
 #          scripts/ralph/ralph.sh --agent-command scripts/ralph/adapter.sh 10
@@ -40,6 +40,7 @@ Options:
   --on-block MODE             quarantine (default: save WIP branch & continue) | stop
   --allow-dirty            Allow starting with a dirty worktree (risky)
   --allow-partial          Exit 0 if at least one story landed even when stories remain unfinished
+  --no-push                Skip git push after commits (for local-only repos without a remote)
   --agent-command PATH     Legacy single-turn adapter (no independent reviewer)
   --dry-run                Validate repository Ralph files without launching
   -h, --help               Show this help
@@ -80,7 +81,7 @@ while [[ $# -gt 0 ]]; do
       EXTRA_ARGS+=("$1")
       shift
       ;;
-    --allow-dirty|--allow-partial)
+    --allow-dirty|--allow-partial|--no-push)
       EXTRA_ARGS+=("$1")
       shift
       ;;

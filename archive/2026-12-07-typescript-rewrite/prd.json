@@ -1,0 +1,421 @@
+{
+  "project": "Mem TypeScript Rewrite (agent-mem)",
+  "branchName": "ralph/typescript-rewrite",
+  "description": "TypeScript (Node >=22, ESM, zero runtime deps) rewrite of Mem 4-layer agent memory + Dreaming engine, CLI, web dashboard, and stdio MCP server with .mem/ v1 Python compatibility.",
+  "commitFormat": "{type}: {title} ({id})",
+  "userStories": [
+    {
+      "id": "US-101",
+      "title": "Repo layout migration, TS toolchain, and core types/helpers",
+      "description": "As a TypeScript harness author, I want the repo set up as a strict ESM TypeScript package with core types and cross-language helpers so that subsequent stories share one toolchain and wire format.",
+      "acceptanceCriteria": [
+        "Move `pyproject.toml`, `uv.lock`, `.python-version`, `src/` (Python), and `tests/` (Python) into `python/` using `git mv` semantics (all Python files preserved under `python/`).",
+        "Create root `package.json` (`agent-mem`, `0.2.0`, `\"type\": \"module\"`, `engines.node >=22`, `bin.mem = \"./dist/cli.js\"`, `files = [\"dist\", \"web\"]`, `dependencies = {}`, devDeps `typescript` + `@types/node`, scripts `typecheck`/`build`/`build:test`/`test:unit`/`test`) and run `npm install`.",
+        "Update `.gitignore` to include `node_modules/`, `.test-build/`, `*.tsbuildinfo` (keeping `dist/`, `.mem/`, `.venv/`).",
+        "Implement `src/config.ts` (`MemConfig`, `DEFAULT_CONFIG`, validation matching Python) and `src/models.ts` (interfaces + validators/parsers for `TranscriptEvent`, `MemoryNote`, `WikiPage`, `SearchResult`, `DreamRun`, `ROLES`, `EVENT_KINDS`, `NOTE_STATUSES`, `SLUG_RE`, `NOTE_ID_RE`, `GENESIS_HASH`, `nowIso()`, `estimateTokens()`, `canonicalJson()`, `sha256Hex()`, `computeEventHash()`, `verifyEventHash()`).",
+        "Unit tests in `test/unit/models.test.ts` verify config/model validation, emoji/CJK/English token counts (emoji = 1 token), and exact SHA-256 parity against a Python-generated `TranscriptEvent` fixture.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
+        "Focused tests pass"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "",
+      "ownedPaths": [
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+        "tsconfig.test.json",
+        ".gitignore",
+        "python/**",
+        "src/**",
+        "test/unit/models.test.ts"
+      ],
+      "dependsOn": [],
+      "validationCommands": [
+        "npm run build:test && node --test .test-build/test/unit/models.test.js"
+      ]
+    },
+    {
+      "id": "US-102",
+      "title": "Store layout, atomic IO, snapshots, and cross-platform lockfile",
+      "description": "As a user, I want crash-safe `.mem/` storage with snapshots and cross-platform file locking so that concurrent agents and failed dreams never corrupt state.",
+      "acceptanceCriteria": [
+        "`MemStore` (`new MemStore(root: string, memDir = \".mem\")`) exposes paths (`manifestPath`, `configPath`, `memoryPath`, `transcriptsDir`, `notesDir`, `wikiDir`, `runsDir`, `snapshotsDir`), `init()` (idempotent, writes `manifest.json` `schema_version: 1`, `config.json`, `# Memory Index\\n` `MEMORY.md`, creates subdirs, throws `SchemaVersionError` on unsupported schema), `readConfig()`, `writeConfig()`.",
+        "`atomicWriteText(path, text)` writes UTF-8 to a sibling temp file, `fsync`s, and `renameSync`s; cleans up temp file on error.",
+        "`createSnapshot(runId)` / `restoreSnapshot(runId)` back up and restore `MEMORY.md`, `notes/`, `wiki/` exactly (removing post-snapshot files; `SnapshotNotFoundError` when absent).",
+        "`withFileLock(lockPath, fn, {timeoutMs?, staleMs?}?)` uses `openSync(..., \"wx\")`, rejects concurrent holders with retry/timeout (`LockError`), reclaims dead-PID or stale locks, and always unlinks in `finally`.",
+        "Unit tests cover init idempotency, schema mismatch, atomic write, snapshot round-trip with file deletion, and lock mutual exclusion + stale-lock reclaim across child processes/threads.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
+        "Focused tests pass"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": "",
+      "ownedPaths": [
+        "src/store.ts",
+        "test/unit/store.test.ts"
+      ],
+      "dependsOn": [
+        "US-101"
+      ],
+      "validationCommands": [
+        "npm run build:test && node --test .test-build/test/unit/store.test.js"
+      ]
+    },
+    {
+      "id": "US-103",
+      "title": "Layer 1 — Append-only Transcript log with SHA-256 chain",
+      "description": "As an agent, I want tamper-evident JSONL transcripts compatible with Python so that Dreaming has ground truth to audit against.",
+      "acceptanceCriteria": [
+        "`TranscriptStore` (`append(sessionId, role, kind, content, metadata?)`, `listSessions()`, `readSession(sessionId)`, `getEvent(ref)`, `verifyChain(sessionId)`, `stats()`) matches Python behavior and event schema (`evt_000001`, 1-based `seq`, `GENESIS_HASH` genesis, canonical SHA-256 chain).",
+        "Rejects invalid `sessionId` (traversal/separators), invalid `role`/`kind`, non-string `content`, symlinks, interior blank lines, and appending to a non-empty file missing a trailing `\\n` (without modifying the file).",
+        "Splits strictly on `\"\\n\"` (preserves `\\u2028` / `\\u2029` inside JSON strings) and serializes concurrent appends via `withFileLock` on a session lockfile.",
+        "Unit tests cover multi-session append, hash-link verification, tamper/truncation/unterminated-tail detection, `getEvent` (`ValueError`-equivalent for bad ref, missing-event error), stats, and multi-process concurrent appends.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
+        "Focused tests pass"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": "",
+      "ownedPaths": [
+        "src/transcripts.ts",
+        "test/unit/transcripts.test.ts"
+      ],
+      "dependsOn": [
+        "US-102"
+      ],
+      "validationCommands": [
+        "npm run build:test && node --test .test-build/test/unit/transcripts.test.js"
+      ]
+    },
+    {
+      "id": "US-104",
+      "title": "Layer 2 — Strict frontmatter and Memory Notes lifecycle",
+      "description": "As an agent, I want Markdown notes with strict frontmatter and verification status so that salient lessons carry provenance across Python and TypeScript.",
+      "acceptanceCriteria": [
+        "`src/frontmatter.ts` implements `parseFrontmatter(text)`, `parseFrontmatterBlock(block)`, `dumpFrontmatter(metadata)`, and `serializeFrontmatter(metadata, body)` matching Python's scalar/inline-list rules and error cases.",
+        "`NoteStore` implements `create({body, sessionId, sourceEvents?, tags?, status?, noteId?})`, `get(noteId)`, `list(status?)`, `update(noteId, patch)` (`body`, `status`, `tags`, `sourceEvents`, `incrementUse`), and `delete(noteId)`.",
+        "Auto IDs match `^note-\\d{8}-[0-9a-f]{6}$`; `updatedAt` refreshes; preserves CRLF/CR in bodies byte-for-byte; rejects path traversal, symlinks, invalid status, and blank bodies.",
+        "Unit tests cover frontmatter round-trip (Chinese, quotes, escapes, lists), malformed frontmatter, lifecycle transitions, `useCount`, CRLF preservation, and Python fixture parity.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
+        "Focused tests pass"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": "",
+      "ownedPaths": [
+        "src/frontmatter.ts",
+        "src/notes.ts",
+        "test/unit/notes.test.ts"
+      ],
+      "dependsOn": [
+        "US-102"
+      ],
+      "validationCommands": [
+        "npm run build:test && node --test .test-build/test/unit/notes.test.js"
+      ]
+    },
+    {
+      "id": "US-105",
+      "title": "Layer 4 — Injected Context loader and hard budget guard",
+      "description": "As an agent harness, I want a bounded `MEMORY.md` loader so that every session starts within the 200-line / 25 KB budget without silent truncation.",
+      "acceptanceCriteria": [
+        "`ContextManager` exposes `measure(text): BudgetUsage` (`lines`, `bytes`, `estimatedTokens`, `withinLines`, `withinBytes`, `withinBudget`), `validate(text)` (throws `BudgetExceededError` carrying `usage`), `load(strict = true)`, and `write(text)` (validates before atomic write).",
+        "Line counting splits strictly on `\\n` (`\"\"` = 0, `\"a\\n\"` = 1); byte counting uses `Buffer.byteLength(text, \"utf8\")`.",
+        "`extractLinks(text)` and `WIKI_LINK_RE` parse `[[slug]]` / `[[slug|Label]]`; `brokenLinks(text?)` validates slugs and checks existing `wiki/<slug>.md` files.",
+        "Unit tests cover 200/201 lines, 25600/25601 multibyte UTF-8 bytes, atomic rejection on over-budget write, CRLF verbatim load, and link extraction/broken-link detection.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
+        "Focused tests pass"
+      ],
+      "priority": 5,
+      "passes": true,
+      "notes": "",
+      "ownedPaths": [
+        "src/context.ts",
+        "test/unit/context.test.ts"
+      ],
+      "dependsOn": [
+        "US-102"
+      ],
+      "validationCommands": [
+        "npm run build:test && node --test .test-build/test/unit/context.test.js"
+      ]
+    },
+    {
+      "id": "US-106",
+      "title": "Layer 3 — Wiki representations, link graph, and Borges bloat guard",
+      "description": "As an agent, I want linked Wiki pages with provenance and bloat detection so that notes become a navigable knowledge map.",
+      "acceptanceCriteria": [
+        "`WikiStore` provides `upsert({slug, title, body, sourceNotes?, sourceEvents?})`, `get(slug)`, `list()` (sorted by slug, rejecting reserved `index`), `delete(slug)`, and `rebuildIndex()` (auto-called on mutations).",
+        "`graph()` returns `{nodes, edges}`; `danglingLinks()` reports missing targets; `repairLinks(mapping)` performs single-hop label-preserving rewrites across Wiki pages and `MEMORY.md`, pre-validating `MEMORY.md` budget before any write.",
+        "`bloatCheck()` returns `{wikiChars, sourceChars, ratio, borgesWarning}` (`sourceChars >= 1000 && ratio > config.borgesRatioWarn`).",
+        "Unit tests cover CRUD + index sync, graph/dangling detection, label-preserving repair, over-budget atomic rejection, invalid slugs, and Borges threshold boundaries.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
+        "Focused tests pass"
+      ],
+      "priority": 6,
+      "passes": true,
+      "notes": "",
+      "ownedPaths": [
+        "src/wiki.ts",
+        "test/unit/wiki.test.ts"
+      ],
+      "dependsOn": [
+        "US-104",
+        "US-105"
+      ],
+      "validationCommands": [
+        "npm run build:test && node --test .test-build/test/unit/wiki.test.js"
+      ]
+    },
+    {
+      "id": "US-107",
+      "title": "Hybrid retrieval — BM25 search with Wiki graph expansion",
+      "description": "As an agent, I want fast local BM25 search with Wiki link expansion and token-budgeted snippets so that retrieval stays relevant and compact.",
+      "acceptanceCriteria": [
+        "`SearchEngine.query(text, {limit = 10, includeTranscripts = false, expandWiki = true, maxTokens = 2000}?)` implements BM25 (`k1=1.5`, `b=0.75`, non-negative Lucene IDF) over `note:<id>`, `wiki:<slug>`, and optional `transcript:<session>:<event_id>`.",
+        "Tokenizer handles case-insensitive ASCII words and single CJK characters; 1-hop Wiki expansion applies `0.5x` decay with cycle-safe dedup; sorts by `(-score, docId)`.",
+        "Snippet packing never exceeds `maxTokens` (measured with `estimateTokens`), truncating around matches with `…`; empty/zero-score queries return `[]`.",
+        "Unit tests cover BM25 reference scores, Chinese matching, Wiki expansion without duplicates, transcript opt-in, empty queries, and strict token budgets.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
+        "Focused tests pass"
+      ],
+      "priority": 7,
+      "passes": true,
+      "notes": "",
+      "ownedPaths": [
+        "src/search.ts",
+        "test/unit/search.test.ts"
+      ],
+      "dependsOn": [
+        "US-103",
+        "US-104",
+        "US-106"
+      ],
+      "validationCommands": [
+        "npm run build:test && node --test .test-build/test/unit/search.test.js"
+      ]
+    },
+    {
+      "id": "US-108",
+      "title": "Online capture helpers and minimal vs guided prompt profiles",
+      "description": "As an agent developer, I want session-start bundles and capture helpers so that online note-taking follows Anthropic's salience guidance.",
+      "acceptanceCriteria": [
+        "`getPromptProfile(profile)` returns `MINIMAL_PROMPT` and `GUIDED_PROMPT` matching Python guidance (neither restricts to failures only).",
+        "`SessionCapture.sessionStart(profile?)` returns `{memoryMd, prompt, budget, warnings}` (over-budget `MEMORY.md` returns `memoryMd: \"\"` + warning without crashing).",
+        "`recordEvent`, `recordNote`, and `recordFeedback` (pre-validates all `noteIds` before appending the feedback event and marking notes `verified`/`stale` with provenance) match Python semantics.",
+        "Unit tests cover profile differences, within/over-budget session start, and feedback-driven status transitions with no partial writes on invalid input.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
+        "Focused tests pass"
+      ],
+      "priority": 8,
+      "passes": true,
+      "notes": "",
+      "ownedPaths": [
+        "src/prompts.ts",
+        "src/capture.ts",
+        "test/unit/capture.test.ts"
+      ],
+      "dependsOn": [
+        "US-103",
+        "US-104",
+        "US-105",
+        "US-107"
+      ],
+      "validationCommands": [
+        "npm run build:test && node --test .test-build/test/unit/capture.test.js"
+      ]
+    },
+    {
+      "id": "US-109",
+      "title": "Pluggable LLM Dreamer providers (Scripted, fetch OpenAI-compatible, CLI)",
+      "description": "As a user, I want interchangeable Dreamer backends so that offline demos are deterministic while real Dreaming can call an LLM API or local CLI.",
+      "acceptanceCriteria": [
+        "`base.ts` defines `Dreamer` (`completeJson(stage, payload): Promise<Record<string, unknown>>`), `DreamerError`, `extractJson(text)` (raw, fenced, prose-wrapped objects; rejects arrays/scalars), and `buildStagePrompt(stage, payload)`.",
+        "`scripted.ts` implements `ScriptedDreamer` with exact stage defaults, custom-handler precedence, `hasCustomHandler(stage)`, and `registerDefaultHandler(stage, fn)`.",
+        "`openai.ts` implements `OpenAICompatibleDreamer` using global `fetch` + `AbortSignal.timeout` against `{baseUrl}/chat/completions` (`OPENAI_API_KEY`, `MEM_LLM_MODEL`, `OPENAI_BASE_URL`), raising `DreamerError` on missing config, HTTP error, or timeout without leaking keys.",
+        "`cli.ts` implements `CLIDreamer` (`spawnSync` without shell, flags before `-p`, timeout, stderr capture) and `createDreamer(provider, options)` for `\"scripted\" | \"openai\" | \"kimi\" | \"claude\"`.",
+        "Unit tests mock `fetch` and `child_process.spawnSync` (100% offline) covering success, errors, timeouts, and JSON extraction edge cases.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
+        "Focused tests pass"
+      ],
+      "priority": 9,
+      "passes": true,
+      "notes": "",
+      "ownedPaths": [
+        "src/llm/base.ts",
+        "src/llm/scripted.ts",
+        "src/llm/openai.ts",
+        "src/llm/cli.ts",
+        "src/llm/index.ts",
+        "test/unit/llm.test.ts"
+      ],
+      "dependsOn": [
+        "US-101"
+      ],
+      "validationCommands": [
+        "npm run build:test && node --test .test-build/test/unit/llm.test.js"
+      ]
+    },
+    {
+      "id": "US-110",
+      "title": "Dreaming Stage 1 — Transcript audit and contradiction repair",
+      "description": "As an agent, I want offline auditing against raw transcripts so that wrong in-session notes are corrected before future sessions trust them.",
+      "acceptanceCriteria": [
+        "`auditNotes(store, dreamer)` sends active notes + resolved events + session events to `dreamer.completeJson(\"audit\", payload)`.",
+        "Validates ALL proposed corrections (`note_id`, `new_body`, `new_status`, `reason`, resolvable `evidence_event`, no duplicate/inactive targets) before any write; throws `AuditValidationError` with structured `errors` on failure.",
+        "Registers deterministic `ScriptedDreamer` audit rules (`metadata.correction` and `Correction: <old> -> <new>`, checking cited + later same-session events) via `registerDefaultHandler`.",
+        "Unit tests cover LLM corrections, all-or-nothing invalid batch rejection, Mt. Moon east→west deterministic correction, and no-op repeat pass.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
+        "Focused tests pass"
+      ],
+      "priority": 10,
+      "passes": true,
+      "notes": "",
+      "ownedPaths": [
+        "src/dream-audit.ts",
+        "test/unit/dream-audit.test.ts"
+      ],
+      "dependsOn": [
+        "US-103",
+        "US-104",
+        "US-109"
+      ],
+      "validationCommands": [
+        "npm run build:test && node --test .test-build/test/unit/dream-audit.test.js"
+      ]
+    },
+    {
+      "id": "US-111",
+      "title": "Dreaming Stages 2 & 3 — Wiki consolidation and bounded promotion/demotion",
+      "description": "As an agent, I want Dreaming to weave notes into a linked Wiki and curate `MEMORY.md` by value within its hard budget.",
+      "acceptanceCriteria": [
+        "`consolidateWiki(store, dreamer)` validates proposed pages, pre-validates `MEMORY.md` link repairs before any `upsert`, archives notes only when represented in a citing page, and registers deterministic tag-grouped Wiki consolidation.",
+        "`curateContext(store, dreamer)` scores candidates (`verified`, `useCount`, citations, recency), sorts Wiki pointers by `(-score, slug)` using ALL notes (including archived), validates proposed Wiki page links and `MEMORY.md` budget/links before writing, and demotes overflow details to Wiki pages.",
+        "Unit tests cover consolidation + archival, descending Wiki pointer retention under tight budget, atomic over-budget repair rejection, dangling-link rejection in proposed pages, and 360-note budget safety (≤200 lines / ≤25,600 bytes).",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
+        "Focused tests pass"
+      ],
+      "priority": 11,
+      "passes": true,
+      "notes": "",
+      "ownedPaths": [
+        "src/dream-consolidate.ts",
+        "src/dream-curate.ts",
+        "test/unit/dream-consolidate.test.ts",
+        "test/unit/dream-curate.test.ts"
+      ],
+      "dependsOn": [
+        "US-105",
+        "US-106",
+        "US-109"
+      ],
+      "validationCommands": [
+        "npm run build:test && node --test .test-build/test/unit/dream-consolidate.test.js .test-build/test/unit/dream-curate.test.js"
+      ]
+    },
+    {
+      "id": "US-112",
+      "title": "Atomic Dream orchestrator and E2E benchmark demos",
+      "description": "As a user, I want an atomic `runDream` pipeline with rollback and reproducible demo scenarios proving cross-session learning and error correction.",
+      "acceptanceCriteria": [
+        "`runDream(store, dreamer)` acquires `.mem/.dream.lock` via `withFileLock`, snapshots to `snapshots/<run_id>/`, runs `audit` → `consolidate` → `curate` on an isolated staging store, and atomically swaps `MEMORY.md`/`notes/`/`wiki/` + writes `runs/<run_id>.json`; any failure leaves live `.mem/` untouched.",
+        "`rollbackDream(store, runId)` restores the snapshot (rejecting double rollback) and updates the run report; `listDreamRuns(store)` returns chronological reports.",
+        "`runMtMoonDemo(root)`, `runContinualLearningDemo(root, questions = 40)`, and `runDemo(root, scenario = \"all\")` reproduce Mt. Moon correction and continual learning (25% → 85% → 100%, 327 notes, `MEMORY.md` ≤200 lines / ≤25,600 bytes, ~34 lines / ~3.4 KB).",
+        "Unit + E2E tests verify stage-failure atomicity, rollback exactness, lock contention, and both demo post-conditions.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
+        "Focused tests pass"
+      ],
+      "priority": 12,
+      "passes": true,
+      "notes": "",
+      "ownedPaths": [
+        "src/dream.ts",
+        "src/demo.ts",
+        "test/unit/dream.test.ts",
+        "test/e2e/demo.test.ts"
+      ],
+      "dependsOn": [
+        "US-108",
+        "US-110",
+        "US-111"
+      ],
+      "validationCommands": [
+        "npm run build:test && node --test .test-build/test/unit/dream.test.js .test-build/test/e2e/demo.test.js"
+      ]
+    },
+    {
+      "id": "US-113",
+      "title": "Full `mem` CLI and packaged read-only Web Dashboard",
+      "description": "As a user, I want a complete `mem` CLI and `mem serve` dashboard bundled in the npm package so that I can operate and inspect memory from any terminal.",
+      "acceptanceCriteria": [
+        "`src/cli.ts` (`#!/usr/bin/env node`, `main(argv): Promise<number>`) implements `init`, `log`, `note add/list`, `context`, `search`, `dream`, `rollback`, `status`, `prompt`, `demo`, `serve`, and a `mcp` placeholder/dispatch (lazy `import(\"./mcp.js\")` so US-114 can add `src/mcp.ts` without editing `cli.ts`), supporting `--root` and `--json` with clean stderr errors and non-zero exit codes.",
+        "`src/web.ts` implements `createServer(store, {host = \"127.0.0.1\", port = 0})` and `serve(store, {host, port})` via `node:http`, serving root `web/index.html` via `import.meta.url` and `/api/overview|transcripts|notes|wiki|runs` with identical JSON shapes to Python, SHA-256 hash CSP + security headers, 405 on non-GET, 404 on unknown.",
+        "Unit tests verify HTTP endpoints/headers/read-only behavior; E2E subprocess tests run `node dist/cli.js` through `init → log → note add → dream → demo → status → search → rollback`.",
+        "`npm run typecheck` and focused tests pass.",
+        "Typecheck passes (`npm run typecheck`)",
+        "Focused tests pass"
+      ],
+      "priority": 13,
+      "passes": true,
+      "notes": "",
+      "ownedPaths": [
+        "src/cli.ts",
+        "src/web.ts",
+        "test/unit/web.test.ts",
+        "test/e2e/cli.test.ts"
+      ],
+      "dependsOn": [
+        "US-112"
+      ],
+      "validationCommands": [
+        "npm run build:test && node --test .test-build/test/unit/web.test.js .test-build/test/e2e/cli.test.js"
+      ]
+    },
+    {
+      "id": "US-114",
+      "title": "Stdio MCP Server (`mem mcp`), cross-language Python↔TS tests, and bilingual README",
+      "description": "As a Kimi Code / Codex / Claude Code user, I want a native MCP server and verified Python↔TS compatibility with clear npm/npx docs so that I can adopt the TS rewrite immediately.",
+      "acceptanceCriteria": [
+        "`src/mcp.ts` implements the stdio JSON-RPC 2.0 MCP server (`initialize` protocol `2024-11-05`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`) exposing `mem_context`, `mem_search`, `mem_log`, `mem_note_add`, `mem_note_list`, `mem_dream`, `mem_rollback`, `mem_status`; stdout contains ONLY JSON-RPC lines.",
+        "`src/index.ts` exports all public classes, functions, and types for TS harnesses.",
+        "`test/e2e/mcp.test.ts` spawns `node dist/cli.js mcp` and verifies `initialize` → `tools/list` (8 tools) → `tools/call` (`mem_log`, `mem_note_add`, `mem_dream`, `mem_context`, `mem_search`) over stdio.",
+        "`test/e2e/compat-python.test.ts` runs `uv run --project python python -c ...` to generate a Python `.mem/` store (with notes, transcripts, wiki), verifies TS reads/hashes/dreams it, then writes a TS store and verifies Python reads it and `verify_chain` passes.",
+        "`README.md` and `README.zh-CN.md` stay concise in plain English/Chinese: npm/npx quickstart, MCP config snippets for Kimi Code (`mcp.json`), Codex, and Claude Code, keeping evaluation results and noting `python/` as the reference implementation.",
+        "Verify in browser using desktop browser MCP (`mcp__desktop_browser__run`): start TS `mem serve` on the root `.mem/` demo store and confirm all five views render.",
+        "`npm run typecheck` and `npm test` pass.",
+        "Typecheck passes (`npm run typecheck`)",
+        "Focused tests pass"
+      ],
+      "priority": 14,
+      "passes": true,
+      "notes": "",
+      "ownedPaths": [
+        "src/mcp.ts",
+        "src/index.ts",
+        "test/e2e/mcp.test.ts",
+        "test/e2e/compat-python.test.ts",
+        "README.md",
+        "README.zh-CN.md"
+      ],
+      "dependsOn": [
+        "US-113"
+      ],
+      "validationCommands": [
+        "npm test"
+      ]
+    }
+  ]
+}
