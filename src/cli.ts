@@ -157,6 +157,7 @@ const COMMAND_SPECS: Readonly<Record<CommandName, CommandSpec>> = {
       { flag: "--limit", key: "limit", type: "int", defaultValue: 10, metavar: "N", summary: "Maximum results" },
       { flag: "--max-tokens", key: "maxTokens", type: "int", defaultValue: 2000, metavar: "N", summary: "Snippet token budget" },
       { flag: "--include-transcripts", key: "includeTranscripts", type: "boolean", summary: "Include raw transcript events" },
+      { flag: "--include-stale", key: "includeStale", type: "boolean", summary: "Include archived stale notes" },
       { flag: "--no-expand", key: "noExpand", type: "boolean", summary: "Disable 1-hop wiki link expansion" },
     ],
   },
@@ -789,6 +790,7 @@ async function dispatch(invocation: ParsedInvocation, store: MemStore): Promise<
       const results = new SearchEngine(store).query(positionals[0], {
         limit: Number(values.limit),
         includeTranscripts: Boolean(values.includeTranscripts),
+        includeStale: Boolean(values.includeStale),
         expandWiki: !values.noExpand,
         maxTokens: Number(values.maxTokens),
       });

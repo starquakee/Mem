@@ -140,6 +140,7 @@ describe("Mt. Moon and continual-learning E2E demos", () => {
     assert.equal(mtMoon.session2_context.contains_corrected_route, true);
     assert.equal(mtMoon.session2_context.surfaces_wiki_pointer, true);
     assert.deepEqual(mtMoon.session2_context.warnings, []);
+    assert.equal(mtMoon.search_top_doc, "wiki:mt-moon");
 
     const cl = result.scenarios["continual-learning"];
     assert.ok(cl);
@@ -215,7 +216,8 @@ describe("Mt. Moon and continual-learning E2E demos", () => {
       assert.ok(memoryMd.includes(`- [[${slug}]] — ${summarizeBody(page.body)}`));
 
       const hits = new SearchEngine(store).query(page.title, { limit: 5 });
-      assert.ok(hits.some((hit) => hit.doc_id === `wiki:${slug}` || hit.doc_id === `note:${note.id}`));
+      assert.ok(hits.some((hit) => hit.doc_id === `wiki:${slug}`));
+      assert.ok(hits.every((hit) => hit.doc_id !== `note:${note.id}`));
     }
 
     for (const sessionId of [...cl.sessions, "mt-moon-1"]) {
@@ -313,6 +315,7 @@ describe("Python parity for dream demos", () => {
       session2_context: tsResult.session2_context,
     };
     assert.deepEqual(tsMetrics, pyMetrics);
+    assert.equal(tsResult.search_top_doc, "wiki:mt-moon");
 
     const pyStore = new MemStore(pyRoot);
     const memoryBeforePyDream = new ContextManager(pyStore).load(true);

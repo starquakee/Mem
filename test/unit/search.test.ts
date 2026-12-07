@@ -483,6 +483,101 @@ describe("transcript opt-in and corpus statistics", () => {
   });
 });
 
+describe("stale note filtering and opt-in", () => {
+  it("excludes stale notes by default so consolidated wiki pages are not duplicated", (t) => {
+    const store = new MemStore(makeTempDir(t));
+    const notes = new NoteStore(store);
+    const staleRule = notes.create({
+      body: "PostgreSQL NULL comparison: use IS NULL in WHERE clauses.",
+      sessionId: "sess-1",
+      status: "stale",
+    });
+    const verifiedNote = notes.create({
+      body: "PostgreSQL verified index guidance.",
+      sessionId: "sess-1",
+      status: "verified",
+    });
+    const unverifiedNote = notes.create({
+      body: "PostgreSQL unverified tuning hypothesis.",
+      sessionId: "sess-1",
+      status: "unverified",
+    });
+    const staleOnly = notes.create({
+      body: "Archived obsidian token only in stale note.",
+      sessionId: "sess-1",
+      status: "stale",
+    });
+    new WikiStore(store).upsert({
+      slug: "rule-null-comparison",
+      title: "Rule Null Comparison",
+      body: "PostgreSQL NULL comparison: use IS NULL in WHERE clauses.",
+      sourceNotes: [staleRule.id],
+    });
+
+    const engine = new SearchEngine(store);
+
+    const ruleHits = engine.query("IS NULL WHERE clauses");
+    assert.deepEqual(
+      ruleHits.map((r) => r.doc_id),
+      ["wiki:rule-null-comparison"],
+    );
+
+    const activeHits = engine.query("PostgreSQL");
+    assert.deepEqual(
+      new Set(activeHits.map((r) => r.doc_id)),
+      new Set([`note:${verifiedNote.id}`, `note:${unverifiedNote.id}`, "wiki:rule-null-comparison"]),
+    );
+    assert.ok(activeHits.every((r) => r.doc_id !== `note:${staleRule.id}`));
+
+    assert.deepEqual(engine.query("obsidian"), []);
+    const staleIncluded = engine.query("obsidian", { includeStale: true });
+    assert.deepEqual(
+      staleIncluded.map((r) => r.doc_id),
+      [`note:${staleOnly.id}`],
+    );
+
+    const ruleHitsWithStale = engine.query("IS NULL WHERE clauses", { includeStale: true });
+    assert.deepEqual(
+      new Set(ruleHitsWithStale.map((r) => r.doc_id)),
+      new Set(["wiki:rule-null-comparison", `note:${staleRule.id}`]),
+    );
+  });
+
+  it("excludes stale notes from default BM25 corpus stats and includes them when includeStale is true", (t) => {
+    const store = new MemStore(makeTempDir(t));
+    const notes = new NoteStore(store);
+    const activeA = notes.create({ body: "alpha beta", sessionId: "sess-1", status: "verified" });
+    const activeB = notes.create({ body: "alpha gamma", sessionId: "sess-1", status: "unverified" });
+    const engine = new SearchEngine(store);
+    const baseline = engine.query("alpha");
+
+    for (let i = 0; i < 10; i += 1) {
+      notes.create({
+        body: `stale noise ${i} alpha delta filler${i}`,
+        sessionId: "sess-1",
+        status: "stale",
+      });
+    }
+
+    assert.deepEqual(engine.query("alpha"), baseline);
+
+    const withStale = engine.query("alpha", { includeStale: true, limit: 20 });
+    assert.equal(withStale.length, 12);
+    const totalDocs = 12;
+    const df = 12;
+    const avgdl = (2 + 2 + 10 * 6) / totalDocs;
+    const idf = Math.log(1.0 + (totalDocs - df + 0.5) / (df + 0.5));
+    const expectedActiveScore =
+      (idf * (1 * (DEFAULT_K1 + 1.0))) / (1 + DEFAULT_K1 * (1.0 - DEFAULT_B + DEFAULT_B * (2 / avgdl)));
+    const activeHitA = withStale.find((r) => r.doc_id === `note:${activeA.id}`);
+    const activeHitB = withStale.find((r) => r.doc_id === `note:${activeB.id}`);
+    assert.ok(activeHitA && activeHitB);
+    assertScoreClose(activeHitA.score, expectedActiveScore);
+    assertScoreClose(activeHitB.score, expectedActiveScore);
+    assert.notEqual(activeHitA.score, baseline[0].score);
+  });
+});
+
 describe("empty queries and snippet token budgets", () => {
   it("returns [] for empty, whitespace, punctuation, and zero-score queries", (t) => {
     const store = new MemStore(makeTempDir(t));
@@ -651,6 +746,12 @@ describe("argument validation", () => {
     }
     assert.throws(() => engine.query("q", { includeTranscripts: "yes" as unknown as boolean }), /includeTranscripts/);
     assert.throws(() => engine.query("q", { includeTranscripts: 1 as unknown as boolean }), /includeTranscripts/);
+    for (const bad of ["yes", 1, 0, null, {}]) {
+      assert.throws(
+        () => engine.query("q", { includeStale: bad as unknown as boolean }),
+        (err: unknown) => err instanceof SearchError && /includeStale/.test(err.message),
+      );
+    }
     assert.throws(() => engine.query("q", { expandWiki: "no" as unknown as boolean }), /expandWiki/);
     assert.throws(() => engine.query("q", { expandWiki: 0 as unknown as boolean }), /expandWiki/);
     assert.throws(() => engine.query(null as unknown as string), /text/);
@@ -847,5 +948,38 @@ describe("Python parity", () => {
 
     const tsResults = new SearchEngine(new MemStore(root)).query("月见山");
     assertResultsClose(tsResults, pyResults.results);
+  });
+
+  it("matches Python unfiltered SearchEngine when stale notes exist and includeStale is true", (t) => {
+    const python = resolvePython();
+    const root = makeTempDir(t);
+
+    const pyResults = runPython<{ results: SearchResult[] }>(
+      python,
+      root,
+      [
+        "import json, os",
+        "from mem.store import MemStore",
+        "from mem.notes import NoteStore",
+        "from mem.wiki import WikiStore",
+        "from mem.search import SearchEngine",
+        "store = MemStore(os.environ['MEM_TEST_ROOT'])",
+        "notes = NoteStore(store)",
+        "notes.create('PokeCenter is on the west side of Mt. Moon', 'sess-1', status='stale', note_id='note-20261203-000201')",
+        "notes.create('Mt. Moon verified trail advice', 'sess-1', status='verified', note_id='note-20261203-000202')",
+        "wiki = WikiStore(store)",
+        "wiki.upsert('mt-moon', 'Mt. Moon', 'PokeCenter is on the west side of Mt. Moon', source_notes=['note-20261203-000201'])",
+        "print(json.dumps({'results': [r.to_dict() for r in SearchEngine(store).query('PokeCenter Mt. Moon west')]}, ensure_ascii=False))",
+      ].join("\n"),
+    );
+
+    const engine = new SearchEngine(new MemStore(root));
+    const tsWithStale = engine.query("PokeCenter Mt. Moon west", { includeStale: true });
+    assertResultsClose(tsWithStale, pyResults.results);
+    assert.ok(tsWithStale.some((r) => r.doc_id === "note:note-20261203-000201"));
+
+    const tsDefault = engine.query("PokeCenter Mt. Moon west");
+    assert.ok(tsDefault.every((r) => r.doc_id !== "note:note-20261203-000201"));
+    assert.equal(tsDefault[0]?.doc_id, "wiki:mt-moon");
   });
 });

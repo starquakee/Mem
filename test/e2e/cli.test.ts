@@ -282,6 +282,67 @@ describe("mem CLI subprocess workflows", () => {
     assert.ok(withTx.some((item) => item.layer === "transcript"));
   });
 
+  it("excludes archived stale notes in mem search by default and includes them with --include-stale", (t) => {
+    const root = makeTempDir(t);
+    runOk(["init"], { cwd: root });
+    runOk(
+      [
+        "log",
+        "sess-1",
+        "--role",
+        "assistant",
+        "--kind",
+        "message",
+        "--content",
+        "PokeCenter is on the west side of Mt. Moon.",
+      ],
+      { cwd: root },
+    );
+    const added = runJson<{ id: string }>(
+      [
+        "note",
+        "add",
+        "--session",
+        "sess-1",
+        "--body",
+        "PokeCenter is on the west side of Mt. Moon.",
+        "--status",
+        "verified",
+        "--tags",
+        "mt-moon",
+        "--source",
+        "sess-1:evt_000001",
+      ],
+      root,
+    );
+    runOk(["dream", "--provider", "scripted"], { cwd: root });
+
+    const defaultHits = runJson<Array<{ doc_id: string; layer: string }>>(
+      ["search", "PokeCenter Mt. Moon"],
+      root,
+    );
+    assert.deepEqual(
+      defaultHits.map((hit) => hit.doc_id),
+      ["wiki:mt-moon"],
+    );
+
+    const staleHits = runJson<Array<{ doc_id: string; layer: string }>>(
+      ["search", "PokeCenter Mt. Moon", "--include-stale"],
+      root,
+    );
+    assert.deepEqual(
+      new Set(staleHits.map((hit) => hit.doc_id)),
+      new Set(["wiki:mt-moon", `note:${added.id}`]),
+    );
+
+    const searchHelp = runOk(["search", "--help"], { cwd: root });
+    assert.match(searchHelp.stdout, /--include-stale/);
+    assertCleanError(
+      runMem(["search", "PokeCenter", "--include-stale=true"], { cwd: root }),
+      /--include-stale/,
+    );
+  });
+
   it("runs demo scenarios via CLI in JSON and human-readable modes", (t) => {
     const jsonRoot = makeTempDir(t);
     const demo = runJson<{

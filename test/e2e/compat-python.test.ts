@@ -341,8 +341,12 @@ describe("Python <-> TypeScript .mem/ v1 bidirectional compatibility", () => {
     const search = new SearchEngine(store);
     const zhHits = search.query("数据库迁移");
     assert.ok(zhHits.length > 0);
+    assert.ok(zhHits.every((hit) => hit.doc_id !== "note:note-20261203-bbbb02"));
     const pokemonHits = search.query("PokeCenter west");
     assert.ok(pokemonHits.some((hit) => hit.doc_id === "wiki:pokemon"));
+    assert.ok(pokemonHits.every((hit) => hit.doc_id !== "note:note-20261203-aaaa01"));
+    const pokemonHitsWithStale = search.query("PokeCenter west", { includeStale: true });
+    assert.ok(pokemonHitsWithStale.some((hit) => hit.doc_id === "note:note-20261203-aaaa01"));
     const txHits = search.query("PokeCenter", { includeTranscripts: true });
     assert.ok(txHits.some((hit) => hit.doc_id === "transcript:py-sess-1:evt_000001"));
 
@@ -475,6 +479,15 @@ describe("Python <-> TypeScript .mem/ v1 bidirectional compatibility", () => {
     assert.ok(py.wiki_slugs.includes("database"));
     assert.match(py.pokemon_page, /west side/);
     assert.ok(py.search_hits.length > 0);
+    const tsEngine = new SearchEngine(store);
+    const tsZhWithStale = tsEngine.query("数据库迁移", { limit: 5, includeStale: true });
+    assert.deepEqual(
+      tsZhWithStale.map((hit) => ({ doc_id: hit.doc_id, layer: hit.layer })),
+      py.search_hits.map((hit) => ({ doc_id: hit.doc_id, layer: hit.layer })),
+    );
+    const tsZhDefault = tsEngine.query("数据库迁移", { limit: 5 });
+    assert.ok(tsZhDefault.length > 0);
+    assert.ok(tsZhDefault.every((hit) => hit.doc_id !== "note:note-20261203-bbbb02"));
     assert.equal(py.prior_runs.length, 1);
     assert.equal(py.prior_runs[0].run_id, tsRun.run_id);
     assert.equal(py.prior_runs[0].status, "completed");

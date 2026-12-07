@@ -34,6 +34,7 @@ export interface SearchEngineOptions {
 export interface QueryOptions {
   limit?: number;
   includeTranscripts?: boolean;
+  includeStale?: boolean;
   expandWiki?: boolean;
   maxTokens?: number;
 }
@@ -160,9 +161,16 @@ function makeDocument(
   };
 }
 
-function loadDocuments(store: MemStore, includeTranscripts: boolean): SearchDocument[] {
+function loadDocuments(
+  store: MemStore,
+  includeTranscripts: boolean,
+  includeStale: boolean,
+): SearchDocument[] {
   const documents: SearchDocument[] = [];
   for (const note of new NoteStore(store).list()) {
+    if (!includeStale && note.status === "stale") {
+      continue;
+    }
     documents.push(
       makeDocument(`note:${note.id}`, "note", note.id, note.body, note.body, note.source_events),
     );
@@ -395,6 +403,7 @@ export class SearchEngine {
     }
     const limit = options.limit ?? 10;
     const includeTranscripts = options.includeTranscripts ?? false;
+    const includeStale = options.includeStale === undefined ? false : options.includeStale;
     const expandWiki = options.expandWiki ?? true;
     const maxTokens = options.maxTokens ?? 2000;
 
@@ -411,6 +420,9 @@ export class SearchEngine {
         `includeTranscripts must be a bool, got ${typeName(includeTranscripts)}`,
       );
     }
+    if (typeof includeStale !== "boolean") {
+      throw new SearchError(`includeStale must be a bool, got ${typeName(includeStale)}`);
+    }
     if (typeof expandWiki !== "boolean") {
       throw new SearchError(`expandWiki must be a bool, got ${typeName(expandWiki)}`);
     }
@@ -420,7 +432,7 @@ export class SearchEngine {
       return [];
     }
 
-    const documents = loadDocuments(this.store, includeTranscripts);
+    const documents = loadDocuments(this.store, includeTranscripts, includeStale);
     const totalDocs = documents.length;
     if (totalDocs === 0) {
       return [];

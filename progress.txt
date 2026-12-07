@@ -26,3 +26,11 @@ Source PRD: tasks/prd-production-hardening.md
   - `scripts/ralph/validate.sh US-202` -> PASS (780 unit tests)
   - `npm run build:test && node --test .test-build/test/unit/llm.test.js` -> PASS (111 passed)
 ---
+
+## 2026-12-07 17:18 CST - US-203
+- Implemented: `SearchEngine.query` excludes `stale` notes by default (`includeStale = false`, strict boolean validation), CLI `mem search --include-stale`, `demo.ts` Mt. Moon search resolving `wiki:mt-moon` as top hit, and unit/E2E/compat tests (783 unit total).
+- Review: APPROVED at R1.
+- Validation:
+  - `scripts/ralph/validate.sh US-203` -> PASS (783 unit tests)
+  - Focused 4-file suite -> PASS (59 passed)
+---

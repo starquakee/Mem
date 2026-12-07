@@ -750,9 +750,13 @@ export async function runMtMoonDemo(root: string): Promise<MtMoonDemoResult> {
     limit: 5,
     maxTokens: 400,
   });
-  const wikiHit = searchHits.find((hit) => hit.doc_id === `wiki:${MT_MOON_SLUG}`);
-  if (wikiHit === undefined || !wikiHit.snippet.includes("west side")) {
-    throw new Error("Mt. Moon corrected wiki page is not retrievable via search()");
+  const wikiHit = searchHits[0];
+  if (
+    wikiHit === undefined ||
+    wikiHit.doc_id !== `wiki:${MT_MOON_SLUG}` ||
+    !wikiHit.snippet.includes("west side")
+  ) {
+    throw new Error("Mt. Moon corrected wiki page is not the top hit via search()");
   }
 
   capture.recordEvent(

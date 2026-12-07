@@ -71,7 +71,7 @@
         "Typecheck and focused tests pass."
       ],
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "notes": "",
       "ownedPaths": [
         "src/search.ts",
