@@ -703,7 +703,17 @@ describe("OpenAICompatibleDreamer", () => {
           reject(signal.reason);
           return;
         }
-        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        const keepAlive = setTimeout(() => {
+          reject(new Error("expected AbortSignal to abort fetch"));
+        }, 5_000);
+        signal.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(keepAlive);
+            reject(signal.reason);
+          },
+          { once: true },
+        );
       });
     });
     const fast = new OpenAICompatibleDreamer({ model: "m", apiKey: "k", timeoutMs: 15 });

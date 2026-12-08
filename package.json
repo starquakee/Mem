@@ -56,6 +56,6 @@
     "prepack": "npm run build",
     "build:test": "tsc -p tsconfig.test.json",
     "test:unit": "npm run build:test && node --test \".test-build/test/unit/**/*.test.js\"",
-    "test": "npm run build:test && node --test \".test-build/test/**/*.test.js\""
+    "test": "npm run build && npm run build:test && node --test \".test-build/test/**/*.test.js\""
   }
 }

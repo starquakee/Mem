@@ -178,13 +178,15 @@ class StdioMcpClient {
 }
 
 before(() => {
-  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-  const build = spawnSync(npm, ["run", "build"], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-    timeout: 120_000,
-  });
-  assert.equal(build.status, 0, `npm run build failed:\n${build.stderr}\n${build.stdout}`);
+  if (!fs.existsSync(CLI_PATH)) {
+    const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+    const build = spawnSync(npm, ["run", "build"], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      timeout: 120_000,
+    });
+    assert.equal(build.status, 0, `npm run build failed:\n${build.stderr}\n${build.stdout}`);
+  }
   assert.ok(fs.existsSync(CLI_PATH));
 });
 
