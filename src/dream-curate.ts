@@ -205,7 +205,7 @@ function compareCodePoints(a: string, b: string): number {
   }
 }
 
-function parseTimestamp(value: unknown): number | null {
+function parseTimestampUs(value: unknown): bigint | null {
   if (typeof value !== "string" || !pyStrip(value)) {
     return null;
   }
@@ -235,48 +235,55 @@ function parseTimestamp(value: unknown): number | null {
     return null;
   }
   const micros = match[7] === undefined ? 0 : Number(match[7].padEnd(6, "0"));
-  const baseMs = Date.UTC(year, month - 1, day, hour, minute, second, Math.floor(micros / 1000));
+  const baseMs = Date.UTC(year, month - 1, day, hour, minute, second, 0);
+  const totalUs = BigInt(baseMs) * 1000n + BigInt(micros);
   if (match[8] === undefined) {
-    return baseMs;
+    return totalUs;
   }
   const offsetHours = Number(match[9]);
   const offsetMinutes = Number(match[10]);
   if (offsetHours > 23 || offsetMinutes > 59) {
     return null;
   }
-  const offsetMs = (offsetHours * 60 + offsetMinutes) * 60_000;
-  return match[8] === "+" ? baseMs - offsetMs : baseMs + offsetMs;
+  const offsetUs = BigInt((offsetHours * 60 + offsetMinutes) * 60) * 1_000_000n;
+  return match[8] === "+" ? totalUs - offsetUs : totalUs + offsetUs;
 }
 
-function recencyScore(updatedAt: unknown, referenceMs: number | null): number {
-  const parsed = parseTimestamp(updatedAt);
-  if (parsed === null || referenceMs === null) {
+function recencyScoreUs(updatedAt: unknown, referenceUs: bigint | null): number {
+  const parsed = parseTimestampUs(updatedAt);
+  if (parsed === null || referenceUs === null) {
     return 0.0;
   }
-  const ageDays = Math.max(0.0, (referenceMs - parsed) / 1000 / SECONDS_PER_DAY);
+  const diffUs = referenceUs > parsed ? Number(referenceUs - parsed) : 0.0;
+  const ageDays = diffUs / 1_000_000 / SECONDS_PER_DAY;
   return RECENCY_WEIGHT / (1.0 + ageDays);
 }
 
-function referenceTime(timestamps: Iterable<unknown>): number | null {
-  let maxMs: number | null = null;
+function referenceTimeUs(timestamps: Iterable<unknown>): bigint | null {
+  let maxUs: bigint | null = null;
   for (const item of timestamps) {
-    const parsed = parseTimestamp(item);
-    if (parsed !== null && (maxMs === null || parsed > maxMs)) {
-      maxMs = parsed;
+    const parsed = parseTimestampUs(item);
+    if (parsed !== null && (maxUs === null || parsed > maxUs)) {
+      maxUs = parsed;
     }
   }
-  return maxMs;
+  return maxUs;
 }
 
-function resolveReferenceMs(reference: number | Date | null | undefined): number | null {
+function resolveReferenceUs(reference: number | Date | null | undefined): bigint | null {
   if (reference === undefined || reference === null) {
     return null;
   }
   if (reference instanceof Date) {
     const ms = reference.getTime();
-    return Number.isFinite(ms) ? ms : null;
+    return Number.isFinite(ms) ? BigInt(Math.trunc(ms)) * 1000n : null;
   }
-  return typeof reference === "number" && Number.isFinite(reference) ? reference : null;
+  if (typeof reference === "number" && Number.isFinite(reference)) {
+    const wholeMs = Math.trunc(reference);
+    const fracUs = Math.round((reference - wholeMs) * 1000);
+    return BigInt(wholeMs) * 1000n + BigInt(fracUs);
+  }
+  return null;
 }
 
 function isReadonlyMap(
@@ -306,15 +313,14 @@ function toScore(value: unknown): number {
   return 0;
 }
 
-export function scoreCandidate(
+function scoreCandidateWithReferenceUs(
   candidate: Record<string, unknown>,
-  options: ScoreCandidateOptions = {},
+  referenceUs: bigint | null,
+  notesById: NotesById,
 ): number {
   if (!isPlainObject(candidate)) {
     throw new Error(`candidate must be a mapping, got ${typeName(candidate)}`);
   }
-  const notesById = options.notesById ?? {};
-  const referenceMs = resolveReferenceMs(options.referenceTime);
   const rawNotes = Array.isArray(candidate.source_notes) ? candidate.source_notes : [];
   const rawEvents = Array.isArray(candidate.source_events) ? candidate.source_events : [];
 
@@ -351,7 +357,18 @@ export function scoreCandidate(
     (verified ? VERIFIED_WEIGHT : 0.0) +
     USE_COUNT_WEIGHT * Math.max(0, useCount) +
     CITATION_WEIGHT * citations +
-    recencyScore(candidate.updated_at, referenceMs)
+    recencyScoreUs(candidate.updated_at, referenceUs)
+  );
+}
+
+export function scoreCandidate(
+  candidate: Record<string, unknown>,
+  options: ScoreCandidateOptions = {},
+): number {
+  return scoreCandidateWithReferenceUs(
+    candidate,
+    resolveReferenceUs(options.referenceTime),
+    options.notesById ?? {},
   );
 }
 
@@ -625,7 +642,7 @@ export function deterministicCurate(payload: Record<string, unknown>): Record<st
   for (const item of rankedNotes) {
     notesById.set(String(item.id), item);
   }
-  const reference = referenceTime(candidates.map((item) => item.updated_at));
+  const reference = referenceTimeUs(candidates.map((item) => item.updated_at));
 
   const pageScore = (slug: string, page: Record<string, unknown>): number => {
     const wikiId = `wiki:${slug}`;
@@ -633,7 +650,7 @@ export function deterministicCurate(payload: Record<string, unknown>): Record<st
       return wikiScores.get(wikiId) ?? 0;
     }
     const merged = { ...page, kind: "wiki", updated_at: page.updated_at };
-    return scoreCandidate(merged, { referenceTime: reference, notesById });
+    return scoreCandidateWithReferenceUs(merged, reference, notesById);
   };
 
   const orderedPages = [...pages.entries()].sort((a, b) => {
@@ -789,9 +806,9 @@ export async function curateContext(store: MemStore, dreamer: Dreamer): Promise<
       notesPayload.set(noteId, noteToCandidate(note));
     }
   }
-  const reference = referenceTime(rawCandidates.map((item) => item.updated_at));
+  const reference = referenceTimeUs(rawCandidates.map((item) => item.updated_at));
   for (const item of rawCandidates) {
-    item.score = scoreCandidate(item, { referenceTime: reference, notesById: notesPayload });
+    item.score = scoreCandidateWithReferenceUs(item, reference, notesPayload);
   }
   rawCandidates.sort((a, b) => compareScored(a, b));
 

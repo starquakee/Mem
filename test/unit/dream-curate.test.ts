@@ -168,6 +168,19 @@ describe("scoreCandidate", () => {
     assert.equal(invalid, 0);
   });
 
+  it("preserves microsecond precision when scoring sub-millisecond timestamps", () => {
+    const referenceTime = Date.parse("2026-12-03T12:00:00.001Z");
+    const earlier = scoreCandidate(
+      { kind: "note", status: "unverified", updated_at: "2026-12-03T12:00:00.000100Z" },
+      { referenceTime },
+    );
+    const later = scoreCandidate(
+      { kind: "note", status: "unverified", updated_at: "2026-12-03T12:00:00.000900Z" },
+      { referenceTime },
+    );
+    assert.ok(later > earlier);
+  });
+
   it("scores wiki pages using all citing notes regardless of stale status", () => {
     const notesById = {
       staleHigh: { id: "staleHigh", status: "stale", use_count: 12 },

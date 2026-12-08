@@ -652,12 +652,12 @@ describe("Python parity", () => {
     ];
 
     const script = [
-      "import json, os",
+      "import json, os, sys",
       "from mem.store import MemStore",
       "from mem.context import ContextManager, BudgetExceededError, count_lines, extract_links",
       "root = os.environ['MEM_TEST_ROOT']",
       "cm = ContextManager(MemStore(root))",
-      "samples = json.loads(os.environ['MEM_SAMPLES'])",
+      "samples = json.load(sys.stdin)",
       "out = []",
       "for text in samples:",
       "    usage = cm.measure(text)",
@@ -682,12 +682,12 @@ describe("Python parity", () => {
         ...process.env,
         PYTHONPATH: path.join(REPO_ROOT, "python", "src"),
         MEM_TEST_ROOT: root,
-        MEM_SAMPLES: JSON.stringify(samples),
       },
+      input: JSON.stringify(samples),
       encoding: "utf8",
       maxBuffer: 16 * 1024 * 1024,
     });
-    assert.equal(proc.status, 0, proc.stderr);
+    assert.equal(proc.status, 0, proc.stderr || proc.error?.message);
 
     const pyResults = JSON.parse(proc.stdout) as Array<{
       count_lines: number;
